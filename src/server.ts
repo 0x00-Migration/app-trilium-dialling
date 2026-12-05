@@ -20,22 +20,22 @@ process.env.NODE_ENV = "production";
 
 // Clear non-persistent ("Remember me" unchecked) sessions on cold backend boot so
 // closing and reopening the app always prompts for the password again, while
-// preserving the active session during intentional Dopame <-> Classic UI mode switching.
-const UI_SWITCH_MARKER = path.join(APP_DATA_DIR, ".ui-switching");
-let isUiModeSwitch = false;
+// preserving the newly-authenticated session right after a login redirect navigation.
+const NAV_PRESERVE_MARKER = path.join(APP_DATA_DIR, ".nav-preserve");
+let isPostLoginNav = false;
 try {
-    if (fs.existsSync(UI_SWITCH_MARKER)) {
-        const ts = Number(fs.readFileSync(UI_SWITCH_MARKER, "utf8").trim() || "0");
-        fs.unlinkSync(UI_SWITCH_MARKER);
+    if (fs.existsSync(NAV_PRESERVE_MARKER)) {
+        const ts = Number(fs.readFileSync(NAV_PRESERVE_MARKER, "utf8").trim() || "0");
+        fs.unlinkSync(NAV_PRESERVE_MARKER);
         if (Date.now() - ts < 15000) {
-            isUiModeSwitch = true;
+            isPostLoginNav = true;
         }
     }
 } catch {
     // ignore
 }
 
-if (!isUiModeSwitch) {
+if (!isPostLoginNav) {
     try {
         const initDbPath = path.join(TRILIUM_DATA_DIR, "document.db");
         if (fs.existsSync(initDbPath)) {
@@ -250,17 +250,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
 
     if (!pathname.startsWith("/api/dopame/")) {
         return false;
-    }
-
-    // 0. Mark intentional UI mode switch so active login session survives navigation restart
-    if (pathname === "/api/dopame/prepare-switch" && req.method === "POST") {
-        try {
-            fs.writeFileSync(UI_SWITCH_MARKER, String(Date.now()), "utf8");
-        } catch {
-            // ignore
-        }
-        sendJson(res, 200, { ok: true });
-        return true;
     }
 
     // 1. Status
@@ -680,11 +669,6 @@ const origCreateServer = http.createServer.bind(http);
         }
 
         const urlStr = req.url || "/";
-        if (urlStr === "/classic" || urlStr.startsWith("/classic?")) {
-            res.writeHead(302, { Location: "/classic.html" });
-            res.end();
-            return;
-        }
 
         if (urlStr.startsWith("/api/dopame/")) {
             handleDopameApi(req, res).catch((err) => {
@@ -697,8 +681,8 @@ const origCreateServer = http.createServer.bind(http);
         }
 
         // Ensure trilium.sid always carries Max-Age so libacde's cookie jar persists it across
-        // rolling session updates and top-level navigations (/ <-> /classic.html).
-        // Cold restarts still clear non-"Remember me" sessions from SQLite unless .ui-switching is present.
+        // rolling session updates and post-login navigations.
+        // Cold restarts still clear non-"Remember me" sessions from SQLite unless .nav-preserve is present.
         const origSetHeader = res.setHeader.bind(res);
         (res as any).setHeader = function (name: string, value: any) {
             if (typeof name === "string" && name.toLowerCase() === "set-cookie" && value) {
@@ -714,10 +698,11 @@ const origCreateServer = http.createServer.bind(http);
             return origSetHeader(name, value);
         };
 
-        // Convert 302 redirect on SPA auth POST requests into 200 JSON while preserving Set-Cookie
+        // Convert 302 redirect on auth POST requests into 200 JSON while preserving Set-Cookie
+        const isLoginPost = req.method === "POST" && urlStr.startsWith("/login");
         const isAuthPost = req.method === "POST"
             && (urlStr.startsWith("/login") || urlStr.startsWith("/set-password") || urlStr.startsWith("/logout"));
-        const isSpaFetch = req.headers["x-dopame-fetch"] === "1";
+        const isBridgeFetch = req.headers["x-dopame-fetch"] === "1";
 
         if (isAuthPost) {
             const origWriteHead = res.writeHead.bind(res);
@@ -730,7 +715,17 @@ const origCreateServer = http.createServer.bind(http);
                         res.setHeader(k, v as any);
                     }
                 }
-                if (isSpaFetch && statusCode >= 300 && statusCode < 400) {
+                if (isLoginPost && statusCode >= 300 && statusCode < 400) {
+                    const loc = String(res.getHeader("location") || "/");
+                    if (!loc.includes("login")) {
+                        try {
+                            fs.writeFileSync(NAV_PRESERVE_MARKER, String(Date.now()), "utf8");
+                        } catch {
+                            // ignore
+                        }
+                    }
+                }
+                if (isBridgeFetch && statusCode >= 300 && statusCode < 400) {
                     redirectedTo = String(res.getHeader("location") || "/");
                     res.removeHeader("location");
                     res.removeHeader("content-length");

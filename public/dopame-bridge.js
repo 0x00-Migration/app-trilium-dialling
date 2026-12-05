@@ -351,19 +351,6 @@ async function registerAcdeActions() {
             return { error: { code: "quick_capture_failed", message: String(err?.message || err) } };
         }
     });
-
-    actionsApi.handle("switch_ui_mode", async (args) => {
-        const mode = String(args?.mode || "dopame").toLowerCase();
-        if (mode !== "dopame" && mode !== "classic") {
-            return { error: { code: "invalid_args", message: "mode must be 'dopame' or 'classic'" } };
-        }
-        await fetch("/api/dopame/prepare-switch", { method: "POST" }).catch(() => {});
-        localStorage.setItem("trilium_ui_mode", mode);
-        if (mode === "dopame") {
-            setTimeout(() => { window.location.href = "/?mode=dopame"; }, 30);
-        }
-        return { ok: true, output: { mode, url: mode === "dopame" ? "/?mode=dopame" : "/classic.html" } };
-    });
 }
 
 // ============================================================
@@ -714,19 +701,32 @@ async function openExportInsightsModal() {
     }
 }
 
-function mountDock() {
-    if (document.getElementById("dopame-dock")) return;
+let dockHotkeysBound = false;
+
+function isDesktopWorkspaceReady() {
     const pathname = window.location.pathname;
-    const isAuthPage = pathname.startsWith("/login") || pathname.startsWith("/setup") || pathname.startsWith("/set-password");
+    if (pathname.startsWith("/login") || pathname.startsWith("/setup") || pathname.startsWith("/set-password")) {
+        return false;
+    }
+    if (document.querySelector('input[name="password"], input[name="password1"], form[action="/login"], form[action="login"]')) {
+        return false;
+    }
+    return Boolean(document.querySelector(".tree-wrapper, #launcher-pane, .note-split, .fancytree-container"));
+}
+
+function mountDock() {
+    const existing = document.getElementById("dopame-dock");
+    if (!isDesktopWorkspaceReady()) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) return;
 
     const dock = document.createElement("div");
     dock.id = "dopame-dock";
     dock.setAttribute("role", "toolbar");
-    dock.setAttribute("aria-label", "Dopame 增强与模式切换工具栏");
-    dock.innerHTML = isAuthPage
-        ? `<button type="button" class="dopame-dock-btn dopame-dock-toggle" id="dopame-btn-switch-native" aria-label="切换回 Dopame 60 FPS 原生界面">⚡ 切回 Dopame 60 FPS 界面</button>`
-        : `
-        <button type="button" class="dopame-dock-btn dopame-dock-toggle" id="dopame-btn-switch-native" aria-label="切换回 Dopame 60 FPS 原生界面">⚡ 切回 60 FPS 界面</button>
+    dock.setAttribute("aria-label", "Dopame 增强工具栏");
+    dock.innerHTML = `
         <button type="button" class="dopame-dock-btn" id="dopame-btn-analytics" aria-label="打开知识库统计仪表盘">📊 仪表盘</button>
         <button type="button" class="dopame-dock-btn" id="dopame-btn-templates" aria-label="打开智能笔记模板中心">📝 模板</button>
         <button type="button" class="dopame-dock-btn" id="dopame-btn-capture" aria-label="打开快速剪藏收件箱">⚡ 剪藏</button>
@@ -734,14 +734,6 @@ function mountDock() {
         <button type="button" class="dopame-dock-btn dopame-dock-toggle" id="dopame-btn-toggle" aria-label="折叠或展开 Dopame 工具栏">✦</button>
     `;
     document.body.appendChild(dock);
-
-    document.getElementById("dopame-btn-switch-native").addEventListener("click", async () => {
-        await fetch("/api/dopame/prepare-switch", { method: "POST" }).catch(() => {});
-        localStorage.setItem("trilium_ui_mode", "dopame");
-        window.location.href = "/?mode=dopame";
-    });
-
-    if (isAuthPage) return;
 
     document.getElementById("dopame-btn-analytics").addEventListener("click", openAnalyticsModal);
     document.getElementById("dopame-btn-templates").addEventListener("click", openTemplatesModal);
@@ -751,15 +743,18 @@ function mountDock() {
         dock.classList.toggle("collapsed");
     });
 
-    window.addEventListener("keydown", (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "k") {
-            e.preventDefault();
-            openQuickCaptureModal();
-        }
-        if (e.key === "Escape") {
-            closeModal();
-        }
-    });
+    if (!dockHotkeysBound) {
+        dockHotkeysBound = true;
+        window.addEventListener("keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "k") {
+                e.preventDefault();
+                openQuickCaptureModal();
+            }
+            if (e.key === "Escape") {
+                closeModal();
+            }
+        });
+    }
 }
 
 function installPostFormBridge() {
@@ -778,12 +773,17 @@ function installPostFormBridge() {
             for (const [k, v] of fd.entries()) {
                 params.append(k, String(v));
             }
+            const headers = {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "x-dopame-fetch": "1"
+            };
+            if (actionUrl.pathname === "/logout") {
+                const tok = await getCsrfToken(false);
+                if (tok) headers["x-csrf-token"] = tok;
+            }
             const resp = await fetch(actionUrl.pathname + actionUrl.search, {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/x-www-form-urlencoded",
-                    "x-dopame-fetch": "1"
-                },
+                headers,
                 body: params.toString(),
                 credentials: "include"
             });
@@ -794,6 +794,13 @@ function installPostFormBridge() {
                     window.location.href = data.redirect;
                     return;
                 }
+            }
+            if (ct.includes("text/html")) {
+                const html = await resp.text();
+                document.open();
+                document.write(html);
+                document.close();
+                return;
             }
             if (resp.redirected && resp.url) {
                 window.location.href = resp.url;
@@ -819,13 +826,13 @@ function init() {
         if (labelTimer) return;
         labelTimer = setTimeout(() => {
             labelTimer = null;
-            if (!document.getElementById("dopame-dock")) mountDock();
+            mountDock();
             applySemanticLabels();
         }, 600);
     });
     observer.observe(document.body || document.documentElement, { childList: true });
-    setTimeout(() => { if (!document.getElementById("dopame-dock")) mountDock(); }, 1200);
-    setTimeout(() => { if (!document.getElementById("dopame-dock")) mountDock(); }, 3000);
+    setTimeout(mountDock, 800);
+    setInterval(mountDock, 1500);
 }
 
 if (document.readyState === "loading") {

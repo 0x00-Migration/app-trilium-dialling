@@ -1,19 +1,82 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Trilium Notes</title>
-  <link rel="stylesheet" href="./src/app.css" />
-</head>
-<body>
-  <div id="app" class="app-root">
-    <div class="boot-screen" role="status" aria-live="polite">
-      <img src="/trilium-icon.svg" alt="Trilium Notes" class="boot-logo" />
-      <div class="boot-text">正在启动 Trilium Notes...</div>
-    </div>
-  </div>
-  <input type="file" id="global-image-input" accept="image/*" style="display:none" aria-hidden="true" />
-  <script type="module" src="./src/app.js"></script>
-</body>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <link rel="shortcut icon" href="/trilium-icon.svg">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+        <link rel="manifest" crossorigin="use-credentials" href="/assets/manifest.webmanifest">
+        <title>Trilium Notes</title>
+        <script>
+            // Guard history.pushState / replaceState against DataCloneError on non-cloneable state objects in libacde
+            (function () {
+                for (const fn of ["pushState", "replaceState"]) {
+                    const orig = history[fn];
+                    if (typeof orig === "function") {
+                        history[fn] = function (state, unused, url) {
+                            try {
+                                return orig.call(this, state, unused, url);
+                            } catch {
+                                try {
+                                    const plain = state && typeof state === "object" ? JSON.parse(JSON.stringify(state)) : null;
+                                    return orig.call(this, plain, unused, url);
+                                } catch {
+                                    return orig.call(this, null, unused, url);
+                                }
+                            }
+                        };
+                    }
+                }
+            })();
+        </script>
+        <script>
+            window.bootstrapRequest = (async function fetchBootstrapWithRetry() {
+                let lastErr;
+                for (let i = 0; i < 25; i++) {
+                    try {
+                        const res = await fetch("/bootstrap" + location.search, { credentials: "include" });
+                        if (res.ok) return res;
+                    } catch (e) {
+                        lastErr = e;
+                    }
+                    await new Promise((r) => setTimeout(r, 250));
+                }
+                if (lastErr) throw lastErr;
+                return fetch("/bootstrap" + location.search, { credentials: "include" });
+            })();
+            window.bootstrapRequest.catch(() => {});
+        </script>
+        <script>
+            try {
+                const rootBackground = localStorage.getItem("trilium-root-background");
+                if (rootBackground && !new URLSearchParams(location.search).has("print")) {
+                    document.documentElement.style.backgroundColor = rootBackground;
+                }
+            } catch {}
+        </script>
+        <script type="module" crossorigin src="/src/index-BprC_Zr-.js"></script>
+        <link rel="modulepreload" crossorigin href="/src/entry.desktop.mobile.login.setup.set_password_shell.print.share-theme.runtime-DclECHGd.js">
+        <link rel="modulepreload" crossorigin href="/src/entry.desktop.mobile.login.setup.set_password_shell.print-C6o1garB.js">
+        <link rel="modulepreload" crossorigin href="/src/entry.desktop.mobile.login.setup.set_password-BsoLxK2S.js">
+        <link rel="modulepreload" crossorigin href="/src/icon-color-DBWzU2L8.js">
+        <link rel="modulepreload" crossorigin href="/src/splash-DUnW40PC.js">
+        <link rel="stylesheet" crossorigin href="/src/splash-DnWnZSZT.css">
+        <link rel="stylesheet" crossorigin href="/src/index-DFFGKY3z.css">
+        <link rel="stylesheet" href="/dopame-bridge.css">
+    </head>
+
+    <body id="trilium-app">
+        <noscript>
+            Trilium requires JavaScript to be enabled.
+        </noscript>
+
+        <div id="context-menu-cover"></div>
+        <div id="background-color-tracker" style="position: absolute; visibility: hidden; color: var(--root-background); transition: color 1ms;"></div>
+
+        <script>
+            if (typeof module === 'object') { window.module = module; module = undefined; }
+        </script>
+        <script type="module" src="/dopame-bridge.js"></script>
+    </body>
 </html>
