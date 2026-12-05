@@ -1,4 +1,13 @@
-/* Dopame OS Trilium Notes Enhancement Bridge */
+/* Dopame OS Trilium Notes Enhancement Bridge & libacde GPU Performance Tuning */
+*, *::before, *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+}
+
 #dopame-dock {
     position: fixed;
     right: 16px;
@@ -9,10 +18,9 @@
     gap: 6px;
     padding: 6px 10px;
     border-radius: 999px;
-    background: rgba(24, 26, 32, 0.92);
+    background: #181a20;
     color: #f3f4f6;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-size: 12px;
     user-select: none;
