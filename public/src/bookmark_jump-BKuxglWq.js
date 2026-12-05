@@ -1,0 +1,1 @@
+export{at as showDocumentTarget}from"./right-pane.desktop-D1BiWAc9.js";

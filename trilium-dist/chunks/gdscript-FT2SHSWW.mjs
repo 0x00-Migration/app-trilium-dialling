@@ -1,0 +1,8 @@
+import { createRequire as __bundleCreateRequire } from "node:module";
+import { fileURLToPath as __bundleFileURLToPath } from "node:url";
+import { dirname as __bundleDirname } from "node:path";
+const require = __bundleCreateRequire(import.meta.url);
+const __filename = __bundleFileURLToPath(import.meta.url);
+const __bundleFileDir = __bundleDirname(__filename);
+const __dirname = /[\\/]chunks$/.test(__bundleFileDir) ? __bundleDirname(__bundleFileDir) : __bundleFileDir;
+import{a as e,b as r}from"./chunk-5RE54S7R.mjs";import{b as t}from"./chunk-T5P4TFY7.mjs";var s,o=t(()=>{r();s=e({start:[{regex:/\b0x[0-9a-f]+\b/i,token:"number"},{regex:/\b-?\d+\b/,token:"number"},{regex:/#.+/,token:"comment"},{regex:/\s*(@onready|@export)\b/,token:"keyword"},{regex:/\b(?:and|as|assert|await|break|breakpoint|const|continue|elif|else|enum|for|if|in|is|master|mastersync|match|not|null|or|pass|preload|puppet|puppetsync|remote|remotesync|return|self|setget|static|tool|var|while|yield)\b/,token:"keyword"},{regex:/[()\[\]{},]/,token:"meta"},{regex:/\b(func|class_name|class|extends|signal)\b/,token:"keyword",push:"definition"},{regex:/@?(?:("|')(?:(?!\1)[^\n\\]|\\[\s\S])*\1(?!"|')|"""(?:[^\\]|\\[\s\S])*?""")/,token:"string"},{regex:/\$[\w\/]+\b/,token:"variable"},{regex:/\:[\s]*$/,token:"operator"},{regex:/\:[ ]*/,token:"meta",push:"var_type"},{regex:/\->[ ]*/,token:"operator",push:"definition"},{regex:/\+|\*|-|\/|:=|>|<|\^|&|\||%|~|=/,token:"operator"},{regex:/\b(?:false|true)\b/,token:"number"},{regex:/\b[A-Z][A-Z_\d]*\b/,token:"operator"}],var_type:[{regex:/(\w+)/,token:"attribute",pop:!0}],definition:[{regex:/(\w+)/,token:"attribute",pop:!0}]})});o();export{s as gdscript};

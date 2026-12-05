@@ -1,0 +1,8 @@
+import { createRequire as __bundleCreateRequire } from "node:module";
+import { fileURLToPath as __bundleFileURLToPath } from "node:url";
+import { dirname as __bundleDirname } from "node:path";
+const require = __bundleCreateRequire(import.meta.url);
+const __filename = __bundleFileURLToPath(import.meta.url);
+const __bundleFileDir = __bundleDirname(__filename);
+const __dirname = /[\\/]chunks$/.test(__bundleFileDir) ? __bundleDirname(__bundleFileDir) : __bundleFileDir;
+import{a as i}from"./chunk-CJEZF2DL.mjs";import{c as o}from"./chunk-T5P4TFY7.mjs";var y=o((n,d)=>{(function(a,t){typeof n=="object"&&typeof d<"u"?d.exports=t(i()):typeof define=="function"&&define.amd?define(["dayjs"],t):(a=typeof globalThis<"u"?globalThis:a||self).dayjs_locale_en_gb=t(a.dayjs)})(n,(function(a){"use strict";function t(e){return e&&typeof e=="object"&&"default"in e?e:{default:e}}var s=t(a),r={name:"en-gb",weekdays:"Sunday_Monday_Tuesday_Wednesday_Thursday_Friday_Saturday".split("_"),weekdaysShort:"Sun_Mon_Tue_Wed_Thu_Fri_Sat".split("_"),weekdaysMin:"Su_Mo_Tu_We_Th_Fr_Sa".split("_"),months:"January_February_March_April_May_June_July_August_September_October_November_December".split("_"),monthsShort:"Jan_Feb_Mar_Apr_May_Jun_Jul_Aug_Sep_Oct_Nov_Dec".split("_"),weekStart:1,yearStart:4,relativeTime:{future:"in %s",past:"%s ago",s:"a few seconds",m:"a minute",mm:"%d minutes",h:"an hour",hh:"%d hours",d:"a day",dd:"%d days",M:"a month",MM:"%d months",y:"a year",yy:"%d years"},formats:{LT:"HH:mm",LTS:"HH:mm:ss",L:"DD/MM/YYYY",LL:"D MMMM YYYY",LLL:"D MMMM YYYY HH:mm",LLLL:"dddd, D MMMM YYYY HH:mm"},ordinal:function(e){var _=["th","st","nd","rd"],u=e%100;return"["+e+(_[(u-20)%10]||_[u]||_[0])+"]"}};return s.default.locale(r,null,!0),r}))});export default y();

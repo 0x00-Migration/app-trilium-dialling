@@ -1,0 +1,1 @@
+export{c as setCommandLineSlot}from"./editor.desktop-BkcLvQ96.js";

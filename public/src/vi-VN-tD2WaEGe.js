@@ -1,0 +1,1 @@
+var e=Object.assign({},{"sheets-note":{permission:{editErr:`Bạn không có quyền chỉnh sửa ghi chú.`}}},{"sheets-note-ui":{note:{placeholder:`Nhập tại đây`},rightClick:{addNote:`Thêm ghi chú`,deleteNote:`Xóa ghi chú`,toggleNote:`Hiện/Ẩn ghi chú`}}});export{e as default};

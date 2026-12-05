@@ -1,0 +1,8 @@
+import { createRequire as __bundleCreateRequire } from "node:module";
+import { fileURLToPath as __bundleFileURLToPath } from "node:url";
+import { dirname as __bundleDirname } from "node:path";
+const require = __bundleCreateRequire(import.meta.url);
+const __filename = __bundleFileURLToPath(import.meta.url);
+const __bundleFileDir = __bundleDirname(__filename);
+const __dirname = /[\\/]chunks$/.test(__bundleFileDir) ? __bundleDirname(__bundleFileDir) : __bundleFileDir;
+import{a as s}from"./chunk-CJEZF2DL.mjs";import{c as r}from"./chunk-T5P4TFY7.mjs";var u=r((t,_)=>{(function(i,n){typeof t=="object"&&typeof _<"u"?_.exports=n(s()):typeof define=="function"&&define.amd?define(["dayjs"],n):(i=typeof globalThis<"u"?globalThis:i||self).dayjs_locale_fr=n(i.dayjs)})(t,(function(i){"use strict";function n(e){return e&&typeof e=="object"&&"default"in e?e:{default:e}}var d=n(i),a={name:"fr",weekdays:"dimanche_lundi_mardi_mercredi_jeudi_vendredi_samedi".split("_"),weekdaysShort:"dim._lun._mar._mer._jeu._ven._sam.".split("_"),weekdaysMin:"di_lu_ma_me_je_ve_sa".split("_"),months:"janvier_f\xE9vrier_mars_avril_mai_juin_juillet_ao\xFBt_septembre_octobre_novembre_d\xE9cembre".split("_"),monthsShort:"janv._f\xE9vr._mars_avr._mai_juin_juil._ao\xFBt_sept._oct._nov._d\xE9c.".split("_"),weekStart:1,yearStart:4,formats:{LT:"HH:mm",LTS:"HH:mm:ss",L:"DD/MM/YYYY",LL:"D MMMM YYYY",LLL:"D MMMM YYYY HH:mm",LLLL:"dddd D MMMM YYYY HH:mm"},relativeTime:{future:"dans %s",past:"il y a %s",s:"quelques secondes",m:"une minute",mm:"%d minutes",h:"une heure",hh:"%d heures",d:"un jour",dd:"%d jours",M:"un mois",MM:"%d mois",y:"un an",yy:"%d ans"},ordinal:function(e){return""+e+(e===1?"er":"")}};return d.default.locale(a,null,!0),a}))});export default u();

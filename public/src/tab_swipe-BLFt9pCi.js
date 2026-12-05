@@ -1,0 +1,1 @@
+export{n as getTabToward}from"./tab_swipe-BgjwOmCc.js";

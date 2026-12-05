@@ -1,0 +1,84 @@
+.icon-action {
+  cursor: pointer;
+  width: 37px;
+  height: 35px;
+  color: var(--button-text-color);
+  background: var(--button-background-color);
+  border-radius: var(--button-border-radius);
+  border: 1px solid #0000;
+  padding: 5px;
+  font-size: 1.5em;
+}
+
+.icon-action-split {
+  align-items: center;
+  display: inline-flex;
+}
+
+.icon-action-split > .icon-action {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.icon-action-split > .dropdown .icon-action {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.icon-action-always-border {
+  border-color: var(--button-border-color);
+}
+
+.icon-action:hover:not(.disabled) {
+  border-color: var(--button-border-color);
+  text-decoration: none;
+}
+
+.icon-action.destructive-action-icon {
+  color: var(--dropdown-item-icon-destructive-color);
+}
+
+.icon-action.active {
+  --icon-button-color: var(--active-item-text-color);
+  --icon-button-hover-color: var(--active-item-text-color);
+  --icon-button-hover-background: var(--active-item-background-color);
+  color: var(--active-item-text-color);
+  background: var(--active-item-background-color);
+}
+
+.icon-action.disabled {
+  cursor: not-allowed;
+  pointer-events: none;
+  color: var(--muted-text-color) !important;
+}
+
+.icon-action.btn {
+  padding: 0 8px;
+  min-width: unset !important;
+}
+
+.tn-icon.tree-item-button {
+  cursor: pointer;
+  border: 1px solid #0000;
+  border-radius: 5px;
+  margin-inline-start: 8px;
+  padding: 1px;
+  font-size: 120%;
+  display: none;
+}
+
+.tree-item-button:hover {
+  border: 1px dotted var(--main-text-color);
+}
+
+button.tn-low-profile {
+  appearance: none;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+}
+
+button.tn-low-profile:hover {
+  background-color: var(--icon-button-hover-background);
+}

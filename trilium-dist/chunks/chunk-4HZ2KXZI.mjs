@@ -1,0 +1,8 @@
+import { createRequire as __bundleCreateRequire } from "node:module";
+import { fileURLToPath as __bundleFileURLToPath } from "node:url";
+import { dirname as __bundleDirname } from "node:path";
+const require = __bundleCreateRequire(import.meta.url);
+const __filename = __bundleFileURLToPath(import.meta.url);
+const __bundleFileDir = __bundleDirname(__filename);
+const __dirname = /[\\/]chunks$/.test(__bundleFileDir) ? __bundleDirname(__bundleFileDir) : __bundleFileDir;
+var a="The user declined this tool call.",i=class{constructor(o,e={}){this.abortSignal=o;this.pending=new Map;this.allowedTools=new Set(e.allowedTools),this.mode=e.mode??"always_ask",this.kindOf=e.kindOf??(()=>"change")}request(o){return this.abortSignal?.aborted?Promise.resolve(!1):this.runsUnasked(o.toolName)?Promise.resolve(!0):new Promise(e=>{let t=s=>{this.pending.delete(o.toolCallId),this.abortSignal?.removeEventListener("abort",n),e(s)},n=()=>t(!1);this.abortSignal?.addEventListener("abort",n,{once:!0}),this.pending.set(o.toolCallId,{toolName:o.toolName,settle:t}),this.onRequest?.(o)})}answer(o,e,t){let n=this.pending.get(o);if(!n)return!1;if(n.settle(e),e&&t==="chat"){this.allowedTools.add(n.toolName);for(let s of[...this.pending.values()])s.toolName===n.toolName&&s.settle(!0)}return!0}runsUnasked(o){if(this.mode==="dont_ask"||this.allowedTools.has(o))return!0;let e=this.kindOf(o);return e==="app_content"||e==="web"||e==="read"&&this.mode==="ask_before_changes"}declineAll(){for(let{settle:o}of[...this.pending.values()])o(!1)}},r=new Map;function d(l,o,e){if(r.has(l))return;let t=new i(o,e);return r.set(l,t),t}function p(l){r.get(l)?.declineAll(),r.delete(l)}function m(l,o,e,t){return r.get(l)?.answer(o,e,t)??!1}export{a,d as b,p as c,m as d};

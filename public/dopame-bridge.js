@@ -1,0 +1,802 @@
+// Dopame OS Bridge for Trilium Notes
+// 1. Registers Supervisor AI actions via acde:actions
+// 2. Enhances ARIA semantics for Supervisor AI UI operation
+// 3. Provides 4 productivity enhancements:
+//    - Vault Analytics Dashboard
+//    - Smart Note Templates (built-in + persistent custom templates)
+//    - Quick Capture Inbox (Ctrl+Shift+K)
+//    - One-Click Markdown Export (with YAML Frontmatter) & Live Note Insights
+
+let csrfTokenCache = null;
+
+async function getCsrfToken(forceRefresh = false) {
+    if (!forceRefresh && csrfTokenCache) return csrfTokenCache;
+    try {
+        const resp = await fetch("/bootstrap", { cache: "no-store", credentials: "include" });
+        if (resp.ok) {
+            const data = await resp.json();
+            if (data && data.csrfToken) {
+                csrfTokenCache = data.csrfToken;
+                return csrfTokenCache;
+            }
+        }
+    } catch {
+        // ignore when on setup/login page
+    }
+    return csrfTokenCache || "";
+}
+
+async function triliumApi(method, path, body = undefined, retryCsrf = true) {
+    const token = await getCsrfToken(false);
+    const headers = {
+        "Content-Type": "application/json",
+        "x-csrf-token": token
+    };
+    const resp = await fetch(path, {
+        method,
+        headers,
+        credentials: "include",
+        body: body !== undefined ? JSON.stringify(body) : undefined
+    });
+    if (resp.status === 403 && retryCsrf) {
+        await getCsrfToken(true);
+        return triliumApi(method, path, body, false);
+    }
+    const text = await resp.text();
+    let parsed = text;
+    try {
+        parsed = text ? JSON.parse(text) : {};
+    } catch {
+        // plain text response
+    }
+    if (!resp.ok) {
+        const msg = typeof parsed === "object" && parsed?.message ? parsed.message : `HTTP ${resp.status}: ${text.slice(0, 200)}`;
+        throw new Error(msg);
+    }
+    return parsed;
+}
+
+function getActiveNoteIdFromHash() {
+    const hash = window.location.hash || "";
+    const cleaned = hash.replace(/^#/, "").split("?")[0];
+    if (!cleaned) return "root";
+    const parts = cleaned.split("/").filter(Boolean);
+    return parts.length > 0 ? parts[parts.length - 1] : "root";
+}
+
+function navigateToNote(noteId) {
+    if (!noteId) return;
+    window.location.hash = `#root/${noteId}`;
+}
+
+function showToast(msg) {
+    let toast = document.getElementById("dopame-toast");
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "dopame-toast";
+        toast.setAttribute("role", "status");
+        toast.setAttribute("aria-live", "polite");
+        document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.classList.add("show");
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => toast.classList.remove("show"), 2600);
+}
+
+function formatToday() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function formatNow() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${formatToday()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function escapeHtml(s) {
+    return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function plainToHtmlIfNeeded(content) {
+    if (!content) return "";
+    if (/<[a-z][\s\S]*>/i.test(content)) return content;
+    return content
+        .split(/\n{2,}/)
+        .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+        .join("");
+}
+
+async function createTriliumNote({ title, content = "", parentNoteId = "root", type = "text", templateId = "", tags = [] }) {
+    let finalContent = content;
+    let finalTags = Array.isArray(tags) ? [...tags] : [];
+
+    if (templateId) {
+        const tplResp = await fetch("/api/dopame/templates", { cache: "no-store" });
+        const tplJson = await tplResp.json();
+        const found = (tplJson.templates || []).find((t) => t.id === templateId);
+        if (found) {
+            finalContent = found.content
+                .replace(/\{\{date\}\}/g, formatToday())
+                .replace(/\{\{title\}\}/g, escapeHtml(title));
+            if (found.tags) {
+                finalTags = Array.from(new Set([...finalTags, ...found.tags]));
+            }
+        }
+    }
+
+    const htmlContent = type === "text" ? plainToHtmlIfNeeded(finalContent) : finalContent;
+    const mime = type === "code" ? "text/plain" : "text/html";
+
+    const created = await triliumApi("POST", `/api/notes/${encodeURIComponent(parentNoteId)}/children?target=into`, {
+        title,
+        content: htmlContent,
+        type,
+        mime,
+        isExpanded: false
+    });
+
+    const noteId = created?.note?.noteId;
+    if (noteId && finalTags.length > 0) {
+        for (const tag of finalTags) {
+            const cleanTag = String(tag).replace(/^#/, "").trim();
+            if (!cleanTag) continue;
+            try {
+                await triliumApi("POST", `/api/notes/${encodeURIComponent(noteId)}/attributes`, {
+                    type: "label",
+                    name: cleanTag,
+                    value: "",
+                    isInheritable: false
+                });
+            } catch {
+                // ignore duplicate/invalid tag
+            }
+        }
+    }
+
+    return {
+        noteId,
+        branchId: created?.branch?.branchId,
+        title: created?.note?.title || title,
+        parentNoteId,
+        type
+    };
+}
+
+async function updateTriliumNote({ noteId, title, content, append = false }) {
+    if (title !== undefined && title !== null) {
+        await triliumApi("PUT", `/api/notes/${encodeURIComponent(noteId)}/title`, { title: String(title) });
+    }
+    if (content !== undefined && content !== null) {
+        let nextContent = plainToHtmlIfNeeded(String(content));
+        if (append) {
+            const insightsResp = await fetch(`/api/dopame/note-insights?noteId=${encodeURIComponent(noteId)}`, { cache: "no-store" });
+            const insights = await insightsResp.json();
+            const existing = insights?.contentHtml || "";
+            nextContent = existing + nextContent;
+        }
+        await triliumApi("PUT", `/api/notes/${encodeURIComponent(noteId)}/data`, { content: nextContent });
+    }
+    return { noteId, updated: true };
+}
+
+async function quickCaptureEntry({ text, tag = "" }) {
+    const searchResp = await fetch(`/api/dopame/search?q=${encodeURIComponent("Quick Capture Inbox")}&limit=5`, { cache: "no-store" });
+    const searchJson = await searchResp.json();
+    let inbox = (searchJson.results || []).find((r) => r.title === "Quick Capture Inbox");
+
+    const tagBadge = tag ? ` <code>#${escapeHtml(tag.replace(/^#/, ""))}</code>` : "";
+    const entryHtml = `<p><strong>[${formatNow()}]</strong>${tagBadge} ${escapeHtml(text)}</p>`;
+
+    if (!inbox) {
+        const created = await createTriliumNote({
+            title: "Quick Capture Inbox",
+            content: `<h2>快速剪藏收件箱</h2>${entryHtml}`,
+            parentNoteId: "root",
+            type: "text",
+            tags: ["inbox", "quick-capture"]
+        });
+        return { noteId: created.noteId, createdInbox: true, timestamp: formatNow() };
+    }
+
+    await updateTriliumNote({
+        noteId: inbox.noteId,
+        content: entryHtml,
+        append: true
+    });
+    return { noteId: inbox.noteId, createdInbox: false, timestamp: formatNow() };
+}
+
+// ============================================================
+// 1. Supervisor AI Actions Registration (acde:actions)
+// ============================================================
+async function registerAcdeActions() {
+    let actionsApi = null;
+    try {
+        const mod = await import("acde:actions");
+        actionsApi = mod.actions || mod.default;
+    } catch {
+        // Running outside acde runtime (e.g., plain browser debug)
+        return;
+    }
+    if (!actionsApi || typeof actionsApi.handle !== "function") return;
+
+    actionsApi.handle("get_status", async () => {
+        try {
+            const resp = await fetch("/api/dopame/status", { cache: "no-store" });
+            const data = await resp.json();
+            const pathname = window.location.pathname;
+            const loggedIn = data.initialized && !pathname.startsWith("/login") && !pathname.startsWith("/setup");
+            return {
+                ok: true,
+                output: {
+                    ...data,
+                    loggedIn,
+                    currentPath: pathname,
+                    activeNoteId: loggedIn ? getActiveNoteIdFromHash() : null
+                }
+            };
+        } catch (err) {
+            return { error: { code: "status_failed", message: String(err?.message || err) } };
+        }
+    });
+
+    actionsApi.handle("search_notes", async (args) => {
+        try {
+            const query = String(args?.query || "");
+            const limit = Number(args?.limit || 20);
+            const resp = await fetch(`/api/dopame/search?q=${encodeURIComponent(query)}&limit=${limit}`, { cache: "no-store" });
+            const data = await resp.json();
+            return { ok: true, output: data };
+        } catch (err) {
+            return { error: { code: "search_failed", message: String(err?.message || err) } };
+        }
+    });
+
+    actionsApi.handle("get_note", async (args) => {
+        try {
+            const noteId = String(args?.noteId || "root");
+            const resp = await fetch(`/api/dopame/note-insights?noteId=${encodeURIComponent(noteId)}`, { cache: "no-store" });
+            const data = await resp.json();
+            if (!resp.ok || data.ok === false) {
+                return { error: { code: "not_found", message: data.error || "Note not found" } };
+            }
+            return { ok: true, output: data };
+        } catch (err) {
+            return { error: { code: "get_note_failed", message: String(err?.message || err) } };
+        }
+    });
+
+    actionsApi.handle("create_note", async (args) => {
+        try {
+            const title = String(args?.title || "").trim();
+            if (!title) {
+                return { error: { code: "invalid_args", message: "title is required" } };
+            }
+            const res = await createTriliumNote({
+                title,
+                content: args?.content ? String(args.content) : "",
+                parentNoteId: args?.parentNoteId ? String(args.parentNoteId) : "root",
+                type: args?.type ? String(args.type) : "text",
+                templateId: args?.templateId ? String(args.templateId) : "",
+                tags: Array.isArray(args?.tags) ? args.tags : []
+            });
+            return { ok: true, output: res };
+        } catch (err) {
+            return { error: { code: "create_note_failed", message: String(err?.message || err) } };
+        }
+    });
+
+    actionsApi.handle("update_note", async (args) => {
+        try {
+            const noteId = String(args?.noteId || "").trim();
+            if (!noteId) {
+                return { error: { code: "invalid_args", message: "noteId is required" } };
+            }
+            const res = await updateTriliumNote({
+                noteId,
+                title: args?.title,
+                content: args?.content,
+                append: Boolean(args?.append)
+            });
+            return { ok: true, output: res };
+        } catch (err) {
+            return { error: { code: "update_note_failed", message: String(err?.message || err) } };
+        }
+    });
+
+    actionsApi.handle("get_vault_analytics", async () => {
+        try {
+            const resp = await fetch("/api/dopame/analytics", { cache: "no-store" });
+            const data = await resp.json();
+            return { ok: true, output: data };
+        } catch (err) {
+            return { error: { code: "analytics_failed", message: String(err?.message || err) } };
+        }
+    });
+
+    actionsApi.handle("export_markdown", async (args) => {
+        try {
+            const noteId = String(args?.noteId || "root");
+            const includeChildren = args?.includeChildren !== false;
+            const resp = await fetch(
+                `/api/dopame/export-md?noteId=${encodeURIComponent(noteId)}&includeChildren=${includeChildren}`,
+                { cache: "no-store" }
+            );
+            const data = await resp.json();
+            if (!resp.ok || data.ok === false) {
+                return { error: { code: "export_failed", message: data.error || "Export failed" } };
+            }
+            return { ok: true, output: data };
+        } catch (err) {
+            return { error: { code: "export_failed", message: String(err?.message || err) } };
+        }
+    });
+
+    actionsApi.handle("quick_capture", async (args) => {
+        try {
+            const text = String(args?.text || "").trim();
+            if (!text) {
+                return { error: { code: "invalid_args", message: "text is required" } };
+            }
+            const res = await quickCaptureEntry({ text, tag: args?.tag ? String(args.tag) : "" });
+            return { ok: true, output: res };
+        } catch (err) {
+            return { error: { code: "quick_capture_failed", message: String(err?.message || err) } };
+        }
+    });
+}
+
+// ============================================================
+// 2. ARIA Semantic Enhancements for Supervisor AI
+// ============================================================
+function applySemanticLabels() {
+    const mappings = [
+        [".note-title", "Note Title"],
+        ["input.search-string", "Search Notes Input"],
+        [".tree", "Note Tree"],
+        [".ck-editor__editable", "Rich Text Note Editor"],
+        ["button.create-note-button", "Create Child Note"],
+        ["button.note-revisions-button", "Note Revisions History"]
+    ];
+    for (const [selector, label] of mappings) {
+        const el = document.querySelector(selector);
+        if (el && !el.getAttribute("aria-label")) {
+            el.setAttribute("aria-label", label);
+        }
+    }
+}
+
+// ============================================================
+// 3. 4 New Features UI (Modal + Floating Dock)
+// ============================================================
+function ensureModal() {
+    let backdrop = document.getElementById("dopame-modal-backdrop");
+    if (!backdrop) {
+        backdrop = document.createElement("div");
+        backdrop.id = "dopame-modal-backdrop";
+        backdrop.setAttribute("role", "dialog");
+        backdrop.setAttribute("aria-modal", "true");
+        backdrop.innerHTML = `
+            <div class="dopame-modal">
+                <div class="dopame-modal-header">
+                    <h3 class="dopame-modal-title" id="dopame-modal-title"></h3>
+                    <button type="button" class="dopame-modal-close" id="dopame-modal-close" aria-label="关闭弹窗">关闭 ✕</button>
+                </div>
+                <div class="dopame-modal-body" id="dopame-modal-body"></div>
+            </div>
+        `;
+        backdrop.addEventListener("click", (e) => {
+            if (e.target === backdrop) closeModal();
+        });
+        document.body.appendChild(backdrop);
+        document.getElementById("dopame-modal-close").addEventListener("click", closeModal);
+    }
+    return backdrop;
+}
+
+function openModal(title, htmlOrRenderFn) {
+    const backdrop = ensureModal();
+    document.getElementById("dopame-modal-title").textContent = title;
+    const body = document.getElementById("dopame-modal-body");
+    if (typeof htmlOrRenderFn === "string") {
+        body.innerHTML = htmlOrRenderFn;
+    } else {
+        body.innerHTML = "";
+        htmlOrRenderFn(body);
+    }
+    backdrop.classList.add("open");
+}
+
+function closeModal() {
+    const backdrop = document.getElementById("dopame-modal-backdrop");
+    if (backdrop) backdrop.classList.remove("open");
+}
+
+// Feature 1: Vault Analytics Dashboard
+async function openAnalyticsModal() {
+    openModal("知识库统计与健康仪表盘", "<p>正在分析知识库数据...</p>");
+    try {
+        const resp = await fetch("/api/dopame/analytics", { cache: "no-store" });
+        const data = await resp.json();
+        if (!data.initialized) {
+            openModal("知识库统计与健康仪表盘", "<p>请先完成初始化并登录知识库。</p>");
+            return;
+        }
+        openModal("知识库统计与健康仪表盘", (container) => {
+            const tagsHtml = (data.topTags || []).length
+                ? data.topTags.map((t) => `<span class="dopame-tag">#${escapeHtml(t.name)} (${t.cnt})</span>`).join("")
+                : `<span style="color:#9ca3af">暂无标签</span>`;
+
+            container.innerHTML = `
+                <div class="dopame-stats-grid">
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.totalNotes}</div><div class="dopame-stat-label">笔记总数</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.totalWords}</div><div class="dopame-stat-label">总字数 (估算)</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.revisionCount}</div><div class="dopame-stat-label">历史修订版本</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.attachmentCount}</div><div class="dopame-stat-label">图片与附件</div></div>
+                </div>
+                <div class="dopame-section-title">热门标签分布</div>
+                <div class="dopame-tag-list">${tagsHtml}</div>
+                <div class="dopame-section-title">最近更新笔记</div>
+                <ul class="dopame-list" id="dopame-recent-list"></ul>
+                <div class="dopame-section-title">空白待完善笔记 (${(data.emptyNotes || []).length})</div>
+                <ul class="dopame-list" id="dopame-empty-list"></ul>
+            `;
+
+            const recentList = container.querySelector("#dopame-recent-list");
+            for (const n of data.recentNotes || []) {
+                const li = document.createElement("li");
+                li.className = "dopame-list-item";
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "dopame-link-btn";
+                btn.textContent = `${n.title} (${n.type})`;
+                btn.addEventListener("click", () => {
+                    navigateToNote(n.noteId);
+                    closeModal();
+                });
+                const dateSpan = document.createElement("span");
+                dateSpan.style.color = "#9ca3af";
+                dateSpan.style.fontSize = "11px";
+                dateSpan.textContent = (n.dateModified || "").slice(0, 16);
+                li.append(btn, dateSpan);
+                recentList.appendChild(li);
+            }
+
+            const emptyList = container.querySelector("#dopame-empty-list");
+            if (!(data.emptyNotes || []).length) {
+                emptyList.innerHTML = `<li class="dopame-list-item" style="color:#9ca3af">太棒了，当前没有空白文本笔记。</li>`;
+            } else {
+                for (const n of data.emptyNotes) {
+                    const li = document.createElement("li");
+                    li.className = "dopame-list-item";
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "dopame-link-btn";
+                    btn.textContent = n.title;
+                    btn.addEventListener("click", () => {
+                        navigateToNote(n.noteId);
+                        closeModal();
+                    });
+                    li.appendChild(btn);
+                    emptyList.appendChild(li);
+                }
+            }
+        });
+    } catch (err) {
+        openModal("知识库统计与健康仪表盘", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+    }
+}
+
+// Feature 2: Smart Note Templates Center
+async function openTemplatesModal() {
+    openModal("智能笔记模板中心", "<p>正在加载模板...</p>");
+    try {
+        const resp = await fetch("/api/dopame/templates", { cache: "no-store" });
+        const data = await resp.json();
+        const templates = data.templates || [];
+        const activeParent = getActiveNoteIdFromHash();
+
+        openModal("智能笔记模板中心", (container) => {
+            container.innerHTML = `
+                <label style="display:block;margin-bottom:4px;color:#c7d2fe;">新笔记标题（留空将使用模板默认名称 + 日期）</label>
+                <input type="text" id="dopame-tpl-title" class="dopame-input" placeholder="例如：2026-12-05 产品评审会议" aria-label="新笔记标题" />
+                <div style="margin-bottom:10px;font-size:12px;color:#9ca3af;">将创建在当前节点下（<code>${escapeHtml(activeParent)}</code>）</div>
+                <div id="dopame-tpl-list"></div>
+                <hr style="border:none;border-top:1px solid rgba(255,255,255,0.1);margin:14px 0;" />
+                <div class="dopame-section-title">保存自定义模板（持久化至应用数据目录）</div>
+                <input type="text" id="dopame-custom-tpl-name" class="dopame-input" placeholder="自定义模板名称，例如：周会记录" aria-label="自定义模板名称" />
+                <textarea id="dopame-custom-tpl-content" class="dopame-textarea" placeholder="支持 HTML 或纯文本，可使用 {{date}} 与 {{title}} 占位符" aria-label="自定义模板正文"></textarea>
+                <button type="button" id="dopame-save-tpl-btn" class="dopame-btn">保存为自定义模板</button>
+            `;
+
+            const listEl = container.querySelector("#dopame-tpl-list");
+            for (const tpl of templates) {
+                const card = document.createElement("div");
+                card.className = "dopame-template-card";
+                const info = document.createElement("div");
+                info.innerHTML = `
+                    <div style="font-weight:600;margin-bottom:2px;">${escapeHtml(tpl.name)} <span class="dopame-tag" style="margin-left:6px;">${escapeHtml(tpl.category)}</span></div>
+                    <div style="font-size:12px;color:#9ca3af;">${escapeHtml(tpl.description)}</div>
+                `;
+                const actionsBox = document.createElement("div");
+                actionsBox.style.display = "flex";
+                actionsBox.style.gap = "6px";
+
+                const useBtn = document.createElement("button");
+                useBtn.type = "button";
+                useBtn.className = "dopame-btn";
+                useBtn.textContent = "一键创建";
+                useBtn.addEventListener("click", async () => {
+                    const customTitle = container.querySelector("#dopame-tpl-title").value.trim();
+                    const finalTitle = customTitle || `${tpl.name.split(" ")[0]} - ${formatToday()}`;
+                    useBtn.disabled = true;
+                    useBtn.textContent = "创建中...";
+                    try {
+                        const created = await createTriliumNote({
+                            title: finalTitle,
+                            parentNoteId: activeParent || "root",
+                            templateId: tpl.id
+                        });
+                        showToast(`已创建模板笔记：${created.title}`);
+                        closeModal();
+                        if (created.noteId) navigateToNote(created.noteId);
+                    } catch (err) {
+                        showToast(`创建失败：${err.message}`);
+                        useBtn.disabled = false;
+                        useBtn.textContent = "一键创建";
+                    }
+                });
+                actionsBox.appendChild(useBtn);
+
+                if (!tpl.builtin) {
+                    const delBtn = document.createElement("button");
+                    delBtn.type = "button";
+                    delBtn.className = "dopame-btn dopame-btn-secondary";
+                    delBtn.textContent = "删除";
+                    delBtn.addEventListener("click", async () => {
+                        await fetch(`/api/dopame/templates?id=${encodeURIComponent(tpl.id)}`, { method: "DELETE" });
+                        showToast("已删除自定义模板");
+                        openTemplatesModal();
+                    });
+                    actionsBox.appendChild(delBtn);
+                }
+
+                card.append(info, actionsBox);
+                listEl.appendChild(card);
+            }
+
+            container.querySelector("#dopame-save-tpl-btn").addEventListener("click", async () => {
+                const name = container.querySelector("#dopame-custom-tpl-name").value.trim();
+                const content = container.querySelector("#dopame-custom-tpl-content").value.trim();
+                if (!name || !content) {
+                    showToast("请填写自定义模板名称和内容");
+                    return;
+                }
+                const r = await fetch("/api/dopame/templates", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, content })
+                });
+                if (r.ok) {
+                    showToast(`已保存自定义模板：${name}`);
+                    openTemplatesModal();
+                } else {
+                    showToast("保存模板失败");
+                }
+            });
+        });
+    } catch (err) {
+        openModal("智能笔记模板中心", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+    }
+}
+
+// Feature 3: Quick Capture Inbox
+function openQuickCaptureModal() {
+    openModal("快速剪藏收件箱 (Quick Capture)", (container) => {
+        container.innerHTML = `
+            <p style="margin-top:0;color:#9ca3af;">无需离开当前笔记，快速将灵感/摘录带时间戳追加到 <code>Quick Capture Inbox</code>（快捷键 <code>Ctrl+Shift+K</code>）。</p>
+            <textarea id="dopame-qc-text" class="dopame-textarea" placeholder="输入想法、摘录或待办事项..." aria-label="快速剪藏内容"></textarea>
+            <input type="text" id="dopame-qc-tag" class="dopame-input" placeholder="可选标签（例如：idea、todo）" aria-label="快速剪藏标签" />
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" id="dopame-qc-submit" class="dopame-btn">写入收件箱</button>
+            </div>
+        `;
+        const textarea = container.querySelector("#dopame-qc-text");
+        setTimeout(() => textarea.focus(), 30);
+
+        container.querySelector("#dopame-qc-submit").addEventListener("click", async () => {
+            const text = textarea.value.trim();
+            const tag = container.querySelector("#dopame-qc-tag").value.trim();
+            if (!text) {
+                showToast("请输入要剪藏的内容");
+                return;
+            }
+            const btn = container.querySelector("#dopame-qc-submit");
+            btn.disabled = true;
+            btn.textContent = "写入中...";
+            try {
+                const res = await quickCaptureEntry({ text, tag });
+                showToast(`已写入 Quick Capture Inbox (${res.timestamp})`);
+                closeModal();
+            } catch (err) {
+                showToast(`写入失败：${err.message}`);
+                btn.disabled = false;
+                btn.textContent = "写入收件箱";
+            }
+        });
+    });
+}
+
+// Feature 4: One-Click Markdown Export & Active Note Insights
+async function openExportInsightsModal() {
+    const noteId = getActiveNoteIdFromHash();
+    openModal("笔记洞察与 Markdown 导出", "<p>正在读取当前笔记洞察与 Markdown...</p>");
+    try {
+        const [insResp, expResp] = await Promise.all([
+            fetch(`/api/dopame/note-insights?noteId=${encodeURIComponent(noteId)}`, { cache: "no-store" }),
+            fetch(`/api/dopame/export-md?noteId=${encodeURIComponent(noteId)}&includeChildren=true`, { cache: "no-store" })
+        ]);
+        const ins = await insResp.json();
+        const exp = await expResp.json();
+
+        if (!ins.ok) {
+            openModal("笔记洞察与 Markdown 导出", `<p>无法读取当前笔记：${escapeHtml(ins.error || "未知错误")}</p>`);
+            return;
+        }
+
+        openModal(`笔记洞察与导出 · ${ins.title || noteId}`, (container) => {
+            const tagsHtml = (ins.tags || []).length
+                ? ins.tags.map((t) => `<span class="dopame-tag">#${escapeHtml(t.name)}${t.value ? "=" + escapeHtml(t.value) : ""}</span>`).join("")
+                : `<span style="color:#9ca3af">无标签</span>`;
+            const backlinksHtml = (ins.backlinks || []).length
+                ? ins.backlinks.map((b) => `<button type="button" class="dopame-tag dopame-backlink-jump" data-id="${escapeHtml(b.noteId)}" style="cursor:pointer;">↗ ${escapeHtml(b.title)}</button>`).join("")
+                : `<span style="color:#9ca3af">暂无反向引用</span>`;
+
+            container.innerHTML = `
+                <div class="dopame-stats-grid">
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.wordCount}</div><div class="dopame-stat-label">本篇字数</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.readingMinutes} min</div><div class="dopame-stat-label">预计阅读</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.revisionCount}</div><div class="dopame-stat-label">修订历史数</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${(ins.children || []).length}</div><div class="dopame-stat-label">子笔记数</div></div>
+                </div>
+                <div class="dopame-section-title">标签</div>
+                <div class="dopame-tag-list">${tagsHtml}</div>
+                <div class="dopame-section-title">反向链接 (Backlinks)</div>
+                <div class="dopame-tag-list">${backlinksHtml}</div>
+                <div class="dopame-section-title">Markdown 导出预览（含 YAML Frontmatter，共 ${exp.noteCount || 1} 篇）</div>
+                <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                    <button type="button" id="dopame-copy-md" class="dopame-btn">复制 Markdown</button>
+                    <a class="dopame-btn dopame-btn-secondary" style="text-decoration:none;" href="/api/dopame/export-md?noteId=${encodeURIComponent(noteId)}&includeChildren=true&download=1" download>下载当前分支 .md</a>
+                    <a class="dopame-btn dopame-btn-secondary" style="text-decoration:none;" href="/api/dopame/export-md?noteId=root&includeChildren=true&download=1" download>下载整库 .md</a>
+                </div>
+                <pre class="dopame-pre" id="dopame-md-preview"></pre>
+            `;
+            container.querySelector("#dopame-md-preview").textContent = exp.markdown || "";
+
+            container.querySelector("#dopame-copy-md").addEventListener("click", async () => {
+                try {
+                    await navigator.clipboard.writeText(exp.markdown || "");
+                    showToast("已复制 Markdown 到剪贴板");
+                } catch {
+                    showToast("复制失败，请使用下载按钮");
+                }
+            });
+
+            for (const btn of container.querySelectorAll(".dopame-backlink-jump")) {
+                btn.addEventListener("click", () => {
+                    navigateToNote(btn.getAttribute("data-id"));
+                    closeModal();
+                });
+            }
+        });
+    } catch (err) {
+        openModal("笔记洞察与 Markdown 导出", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+    }
+}
+
+function mountDock() {
+    const pathname = window.location.pathname;
+    if (pathname.startsWith("/login") || pathname.startsWith("/setup") || pathname.startsWith("/set-password")) {
+        return;
+    }
+    if (document.getElementById("dopame-dock")) return;
+
+    const dock = document.createElement("div");
+    dock.id = "dopame-dock";
+    dock.setAttribute("role", "toolbar");
+    dock.setAttribute("aria-label", "Dopame 增强工具栏");
+    dock.innerHTML = `
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-analytics" aria-label="打开知识库统计仪表盘">📊 仪表盘</button>
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-templates" aria-label="打开智能笔记模板中心">📝 模板</button>
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-capture" aria-label="打开快速剪藏收件箱">⚡ 剪藏</button>
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-export" aria-label="打开笔记洞察与 Markdown 导出">⬇️ 导出与洞察</button>
+        <button type="button" class="dopame-dock-btn dopame-dock-toggle" id="dopame-btn-toggle" aria-label="折叠或展开 Dopame 工具栏">✦</button>
+    `;
+    document.body.appendChild(dock);
+
+    document.getElementById("dopame-btn-analytics").addEventListener("click", openAnalyticsModal);
+    document.getElementById("dopame-btn-templates").addEventListener("click", openTemplatesModal);
+    document.getElementById("dopame-btn-capture").addEventListener("click", openQuickCaptureModal);
+    document.getElementById("dopame-btn-export").addEventListener("click", openExportInsightsModal);
+    document.getElementById("dopame-btn-toggle").addEventListener("click", () => {
+        dock.classList.toggle("collapsed");
+    });
+
+    window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "k") {
+            e.preventDefault();
+            openQuickCaptureModal();
+        }
+        if (e.key === "Escape") {
+            closeModal();
+        }
+    });
+}
+
+function installPostFormBridge() {
+    document.addEventListener("submit", async (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if ((form.method || "").toUpperCase() !== "POST") return;
+        const actionUrl = new URL(form.getAttribute("action") || window.location.href, window.location.href);
+        if (actionUrl.origin !== window.location.origin) return;
+        if (!["/set-password", "/login", "/logout"].includes(actionUrl.pathname)) return;
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        try {
+            const fd = new FormData(form);
+            const params = new URLSearchParams();
+            for (const [k, v] of fd.entries()) {
+                params.append(k, String(v));
+            }
+            const resp = await fetch(actionUrl.pathname + actionUrl.search, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "x-dopame-fetch": "1"
+                },
+                body: params.toString(),
+                credentials: "include"
+            });
+            const ct = resp.headers.get("content-type") || "";
+            if (ct.includes("application/json")) {
+                const data = await resp.json();
+                if (data && data.redirect) {
+                    window.location.href = data.redirect;
+                    return;
+                }
+            }
+            if (resp.redirected && resp.url) {
+                window.location.href = resp.url;
+            } else if (resp.ok) {
+                window.location.href = "/";
+            } else {
+                window.location.reload();
+            }
+        } catch (err) {
+            showToast(`提交失败：${err?.message || err}`);
+        }
+    }, false);
+}
+
+function init() {
+    installPostFormBridge();
+    registerAcdeActions();
+    mountDock();
+    applySemanticLabels();
+    const observer = new MutationObserver(() => applySemanticLabels());
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+} else {
+    init();
+}

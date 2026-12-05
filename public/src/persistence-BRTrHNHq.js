@@ -1,0 +1,1 @@
+export{c as saveDrawingPicture}from"./persistence-C8hB56oc.js";

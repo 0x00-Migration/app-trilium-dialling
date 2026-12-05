@@ -1,0 +1,1 @@
+export{n as PromotedAttributesContent,t as default}from"./PromotedAttributes-DA9X580P.js";

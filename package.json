@@ -1,5 +1,6 @@
 {
-  "name": "my-app",
+  "name": "trilium",
+  "version": "0.108.0",
   "private": true,
   "type": "module",
   "scripts": {

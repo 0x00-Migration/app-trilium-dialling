@@ -1,0 +1,315 @@
+.tabulator {
+  --table-background-color: var(--main-background-color);
+  --table-tint-color: var(--main-text-color);
+  --table-radius: 6px;
+  --col-header-background-color: var(--table-background-color);
+  --col-header-hover-background-color: color-mix(in srgb, var(--table-tint-color) 6%, var(--table-background-color));
+  --col-header-text-color: var(--muted-text-color);
+  --col-header-font-size: .9em;
+  --col-header-font-weight: 500;
+  --col-header-arrow-active-color: var(--main-text-color);
+  --col-header-arrow-inactive-color: color-mix(in srgb, var(--table-tint-color) 25%, transparent);
+  --col-header-bottom-border: 1px solid var(--main-border-color);
+  --row-background-color: var(--table-background-color);
+  --row-placeholder-background-color: color-mix(in srgb, var(--table-tint-color) 4%, var(--table-background-color));
+  --row-moving-background-color: color-mix(in srgb, var(--table-tint-color) 6%, var(--table-background-color));
+  --row-moving-shadow: 0 4px 12px rgba(0, 0, 0, var(--dropdown-shadow-opacity, .2));
+  --row-text-color: var(--main-text-color);
+  --row-delimiter-color: color-mix(in srgb, var(--table-tint-color) 9%, transparent);
+  --row-number-text-color: var(--muted-text-color);
+  --cell-horiz-padding-size: 8px;
+  --cell-vert-padding-size: 8px;
+  --cell-editing-ring-color: var(--input-focus-outline-color, color-mix(in srgb, var(--table-tint-color) 40%, transparent));
+  --cell-editing-ring-width: 2px;
+  --cell-editing-background-color: var(--input-focus-background, var(--table-background-color));
+  --cell-editing-text-color: var(--input-text-color, var(--main-text-color));
+  --range-background-color: var(--selection-background-color);
+  --range-border-color: color-mix(in srgb, var(--selection-background-color) 60%, var(--table-tint-color));
+  --range-header-background-color: color-mix(in srgb, var(--table-tint-color) 8%, var(--table-background-color));
+  --field-background-color: color-mix(in srgb, var(--table-tint-color) 6%, transparent);
+  --field-hover-background-color: color-mix(in srgb, var(--table-tint-color) 10%, transparent);
+  background: unset;
+  border: unset;
+  font-size: .875em;
+}
+
+.tabulator .tabulator-tableholder .tabulator-table {
+  background: var(--table-background-color);
+}
+
+.tabulator div.tabulator-header {
+  border-bottom: var(--col-header-bottom-border);
+  background: var(--col-header-background-color);
+  color: var(--col-header-text-color);
+  font-size: var(--col-header-font-size);
+  font-weight: var(--col-header-font-weight);
+}
+
+.tabulator div.tabulator-header .tabulator-col {
+  background: var(--col-header-background-color);
+  border-inline-end: none;
+  transition: background-color .1s linear;
+}
+
+.tabulator div.tabulator-header .tabulator-col.tabulator-range-highlight {
+  background: var(--range-header-background-color);
+  color: var(--main-text-color);
+}
+
+.tabulator div.tabulator-header .tabulator-col.tabulator-range-selected {
+  background: var(--range-background-color);
+  color: var(--main-text-color);
+}
+
+.tabulator div.tabulator-header .tabulator-col-content {
+  padding: 0 !important;
+}
+
+.tabulator div.tabulator-header .tabulator-col-content .tabulator-col-title-holder {
+  padding: var(--cell-vert-padding-size) var(--cell-horiz-padding-size);
+}
+
+.tabulator div.tabulator-header .tabulator-col-content:has(.tabulator-header-filter) .tabulator-col-title-holder {
+  padding-bottom: 4px;
+}
+
+.tabulator div.tabulator-header .tabulator-col-content .tabulator-header-filter {
+  margin: 0;
+  padding: 0 4px 6px;
+}
+
+.tabulator div.tabulator-header .tabulator-col-content .tabulator-header-filter input {
+  border-radius: var(--table-radius);
+  background: var(--field-background-color);
+  width: 100%;
+  color: var(--main-text-color);
+  border: 0;
+  outline: 2px solid #0000;
+  padding: 2px 6px;
+  font-weight: normal;
+  transition: background-color .1s linear, outline-color .1s linear;
+}
+
+.tabulator div.tabulator-header .tabulator-col-content .tabulator-header-filter input:hover {
+  background: var(--field-hover-background-color);
+}
+
+.tabulator div.tabulator-header .tabulator-col-content .tabulator-header-filter input:focus {
+  outline-color: var(--cell-editing-ring-color);
+  background: var(--cell-editing-background-color);
+}
+
+.tabulator div.tabulator-header .tabulator-col.tabulator-moving {
+  background: var(--col-header-hover-background-color);
+  box-shadow: var(--row-moving-shadow);
+  border: none;
+}
+
+.tabulator .tabulator-header .tabulator-col.tabulator-sortable[aria-sort] .tabulator-col-content .tabulator-col-sorter .tabulator-arrow {
+  border-bottom-color: var(--col-header-arrow-active-color);
+  border-top-color: var(--col-header-arrow-active-color);
+  transition: opacity .1s linear;
+}
+
+.tabulator .tabulator-header .tabulator-col.tabulator-sortable[aria-sort="none"] .tabulator-col-content .tabulator-col-sorter .tabulator-arrow {
+  border-bottom-color: var(--col-header-arrow-inactive-color);
+}
+
+.tabulator .tabulator-header .tabulator-col.tabulator-sortable.table-right-aligned-column .tabulator-col-title {
+  padding-left: 25px;
+  padding-right: 0;
+}
+
+.tabulator .tabulator-header .tabulator-col.tabulator-sortable.table-right-aligned-column .tabulator-col-sorter {
+  left: 4px;
+  right: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tabulator .tabulator-header .tabulator-col.tabulator-sortable.tabulator-col-sorter-element:hover {
+    background-color: var(--col-header-hover-background-color);
+  }
+
+  .tabulator .tabulator-header .tabulator-col.tabulator-sortable[aria-sort="none"]:not(:hover) .tabulator-col-content .tabulator-col-sorter .tabulator-arrow {
+    opacity: 0;
+  }
+}
+
+.tabulator-row {
+  background: var(--row-background-color);
+  border-top: none;
+  border-bottom: 1px solid var(--row-delimiter-color);
+  color: var(--row-text-color);
+}
+
+.tabulator-row:last-of-type {
+  border-bottom: none;
+}
+
+.tabulator-row.tabulator-row-odd, .tabulator-row.tabulator-row-even {
+  background-color: var(--row-background-color);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tabulator .tabulator-row.tabulator-selectable:hover {
+    background-color: var(--row-background-color);
+    cursor: default;
+  }
+}
+
+.tabulator .tabulator-row.tabulator-selected {
+  background-color: var(--range-header-background-color);
+}
+
+.tabulator-row.tabulator-moving {
+  background-color: var(--row-moving-background-color);
+  box-shadow: var(--row-moving-shadow);
+  border-color: #0000;
+}
+
+.tabulator .tabulator-row.tabulator-row-placeholder {
+  background: var(--row-placeholder-background-color);
+}
+
+.tabulator-row .tabulator-cell {
+  padding: var(--cell-vert-padding-size) var(--cell-horiz-padding-size);
+  border-inline-end-color: #0000;
+}
+
+.tabulator-row .tabulator-cell input:not([type="color"]) {
+  padding-inline-start: var(--cell-horiz-padding-size) !important;
+  padding-inline-end: var(--cell-horiz-padding-size) !important;
+}
+
+.tabulator div.tabulator-header .tabulator-frozen.tabulator-frozen-left, .tabulator-row .tabulator-cell.tabulator-frozen.tabulator-frozen-left {
+  border-inline-end: 1px solid var(--row-delimiter-color);
+}
+
+.tabulator-row .tabulator-cell.table-row-number {
+  color: var(--row-number-text-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabulator-row.tabulator-range-highlight > .tabulator-cell.tabulator-frozen {
+  background: var(--range-header-background-color);
+  color: var(--main-text-color);
+}
+
+.tabulator .tabulator-row .tabulator-cell.tabulator-range-selected:not(.tabulator-range-only-cell-selected):not(.tabulator-range-row-header) {
+  background-color: var(--range-background-color);
+}
+
+.tabulator .tabulator-tableholder .tabulator-range-overlay .tabulator-range {
+  border-color: var(--range-border-color);
+}
+
+.tabulator .tabulator-tableholder .tabulator-range-overlay .tabulator-range-cell-active {
+  border-color: var(--range-border-color);
+  border-radius: 2px;
+}
+
+.tabulator .tabulator-range-fill-handle {
+  background-color: var(--range-border-color);
+}
+
+.tabulator:not(.tabulator-editing) .tabulator-row .tabulator-cell.tabulator-editable {
+  cursor: pointer;
+}
+
+.tabulator-row .tabulator-cell.tabulator-editing {
+  border-color: #0000;
+}
+
+.tabulator-row:not(.tabulator-moving) .tabulator-cell.tabulator-editing {
+  outline: var(--cell-editing-ring-width) solid var(--cell-editing-ring-color);
+  outline-offset: calc(-1 * var(--cell-editing-ring-width));
+  border-radius: var(--table-radius);
+  background: var(--cell-editing-background-color);
+}
+
+.tabulator-row:not(.tabulator-moving) .tabulator-cell.tabulator-editing > * {
+  color: var(--cell-editing-text-color);
+}
+
+.tabulator .tree-collapse, .tabulator .tree-expand {
+  color: var(--muted-text-color);
+}
+
+.tabulator-cell[tabulator-field="title"] > span:first-child, .tabulator-cell[tabulator-field="title"] > .tabulator-data-tree-branch-empty:first-child + span {
+  padding-inline-start: 21px;
+}
+
+.tabulator .tabulator-cell:has(svg, input[type="checkbox"]) {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding-inline-start: 8px;
+  display: inline-flex;
+}
+
+.tabulator .tabulator-cell input[type="checkbox"] {
+  margin: 0;
+}
+
+.tabulator-popup-container {
+  border-radius: var(--dropdown-border-radius, var(--bs-border-radius));
+  min-width: 10em;
+}
+
+.tabulator-menu .tabulator-menu-item {
+  color: var(--menu-text-color);
+  border: 1px solid #0000;
+  font-size: 1rem;
+}
+
+:root .tabulator .tabulator-footer {
+  color: var(--muted-text-color);
+  border-top: 1px solid var(--main-border-color);
+  background: none;
+  padding: 10px 0;
+  font-weight: normal;
+}
+
+:root .tabulator .tabulator-footer .tabulator-paginator {
+  color: inherit;
+}
+
+:root .tabulator .tabulator-footer .tabulator-page-counter {
+  font-variant-numeric: tabular-nums;
+}
+
+:root .tabulator .tabulator-footer .tabulator-page {
+  border-radius: var(--table-radius);
+  color: var(--main-text-color);
+  font-variant-numeric: tabular-nums;
+  background: none;
+  border: 0;
+  margin: 0 1px;
+  padding: 2px 8px;
+  transition: background-color .1s linear;
+}
+
+:root .tabulator .tabulator-footer .tabulator-page.active {
+  background: var(--field-hover-background-color);
+  color: var(--main-text-color);
+  font-weight: 600;
+}
+
+:root .tabulator .tabulator-footer .tabulator-page:disabled {
+  opacity: .4;
+}
+
+:root .tabulator .tabulator-footer select.tabulator-page-size {
+  border-radius: var(--table-radius);
+  background-color: var(--field-background-color);
+  color: var(--main-text-color);
+  border: 0;
+  padding: 2px 6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root .tabulator .tabulator-footer .tabulator-page:not(:disabled):hover {
+    background: var(--field-hover-background-color);
+    color: var(--main-text-color);
+  }
+}

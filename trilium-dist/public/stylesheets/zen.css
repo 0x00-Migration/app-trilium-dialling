@@ -1,0 +1,159 @@
+:where(:root) {
+  --zen-status-bar-background-color: var(--note-split-background-color, var(--main-background-color));
+}
+
+body.zen {
+  --tab-bar-height: 0;
+}
+
+body.zen .gutter, body.zen #launcher-container, body.zen #launcher-pane, body.zen #left-pane, body.zen #left-pane-host, body.zen .left-pane-peek-button, body.zen #right-pane, body.zen #right-pane-host, body.zen .right-pane-peek-button, body.zen #mobile-sidebar-wrapper, body.zen .tab-row-container, body.zen .tab-row-widget, body.zen .title-row .icon-action, body.zen .note-badges > :not(.read-only-badge), body.zen .note-actions-bar, body.zen .inline-title, body.zen .promoted-attributes-widget, body.zen .action-button, body.zen .tooltip.content-hint, body.zen .note-split:not(.type-book) .note-list-widget {
+  display: none !important;
+}
+
+body.zen:not(.vim-status-shown) .status-bar {
+  display: none;
+}
+
+body.zen.vim-status-shown #horizontal-main-container {
+  --note-split-bottom-border-radius: 0;
+}
+
+body.zen.vim-status-shown .vertical-layout #center-pane .note-split {
+  border-bottom: none;
+}
+
+body.zen.vim-status-shown .status-bar > :not(.status-bar-main-row, .vim-message-panel), body.zen.vim-status-shown .status-bar .breadcrumb, body.zen.vim-status-shown .status-bar .vim-hint-breadcrumb, body.zen.vim-status-shown .status-bar .actions-row > :not(.vim-mode-badge, .vim-status-line) {
+  display: none !important;
+}
+
+body.zen.vim-status-shown .status-bar > .status-bar-main-row {
+  background-color: var(--zen-status-bar-background-color);
+  border-top: none;
+}
+
+body.zen.vim-status-shown .status-bar .actions-row {
+  margin-inline-start: auto;
+}
+
+body.zen.vim-status-shown .classic-toolbar-widget {
+  bottom: 48px;
+}
+
+body.zen #vertical-main-container {
+  --right-pane-peek-button-gutter: 0 !important;
+}
+
+body.zen #horizontal-main-container {
+  --left-pane-peek-button-gutter: 0 !important;
+}
+
+body.zen .split-note-container-widget > .gutter {
+  display: unset !important;
+}
+
+body.zen #launcher-pane {
+  top: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  width: 64px !important;
+  height: 64px !important;
+  position: absolute !important;
+  inset-inline-end: 0 !important;
+}
+
+body.zen .title-row {
+  -webkit-app-region: drag;
+  padding-inline-start: env(titlebar-area-x);
+  padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw) + 2.5em);
+  height: unset !important;
+  border-bottom: none !important;
+}
+
+body.zen .note-title-widget, body.zen .note-title-widget input {
+  font-size: 1rem !important;
+}
+
+body.zen #detail-container {
+  width: 100%;
+}
+
+body.zen .note-split:not(.full-content-width) .scrolling-container {
+  flex-direction: column;
+  display: flex;
+  scroll-behavior: unset !important;
+}
+
+body.zen .note-split:not(.full-content-width) .note-detail {
+  max-width: var(--max-content-width);
+  width: 100%;
+  margin: auto;
+  padding-bottom: 25vh;
+}
+
+body.zen .note-split:not(.full-content-width) .scroll-padding-widget {
+  display: none;
+}
+
+body.zen .note-split.type-text {
+  font-size: 1.15em;
+  position: relative;
+}
+
+body.zen .note-split.type-text .scrolling-container {
+  --padding-bottom: 130px;
+  scroll-padding-bottom: var(--padding-bottom);
+}
+
+body.zen:not(.backdrop-effects-disabled) .note-split.type-text .title-row {
+  --start-color: var(--main-background-color);
+  background: linear-gradient(var(--start-color) 30%, transparent 100%);
+  z-index: 1000;
+  width: 100%;
+  position: absolute;
+}
+
+body.zen:not(.backdrop-effects-disabled) .note-split.type-text .scrolling-container {
+  --padding-top: 50px;
+  padding-top: var(--padding-top);
+  scroll-padding-top: var(--padding-top);
+}
+
+@supports (background: color-mix(in srgb, white, transparent)) {
+  body.zen .note-split.type-text .title-row {
+    --start-color: color-mix(in srgb, var(--main-background-color), transparent 10%);
+  }
+}
+
+body.zen .classic-toolbar-widget {
+  z-index: 1000;
+  opacity: 0;
+  pointer-events: none;
+  border: 1px solid var(--main-border-color);
+  backdrop-filter: blur(6px);
+  border-radius: 8px;
+  width: fit-content;
+  padding: 4px;
+  transition: opacity .1s linear;
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 20px #0000001a;
+  background: var(--menu-background-color) !important;
+}
+
+body.zen .classic-toolbar-widget.split-focused, body.zen .classic-toolbar-widget:focus-within, body.zen .classic-toolbar-widget:has(.ck-dropdown__panel-visible) {
+  opacity: 1;
+  pointer-events: all;
+}
+
+@media (width <= 1300px) {
+  body.zen .classic-toolbar-widget {
+    width: 100%;
+  }
+
+  body.zen .classic-toolbar-widget .ck.ck-dropdown .ck-dropdown__panel.ck-dropdown__panel_se, body.zen .classic-toolbar-widget .ck.ck-dropdown .ck-dropdown__panel.ck-dropdown__panel_sw, body.zen .classic-toolbar-widget .ck.ck-dropdown .ck-dropdown__panel.ck-dropdown__panel_smw, body.zen .classic-toolbar-widget .ck.ck-dropdown .ck-dropdown__panel.ck-dropdown__panel_sme, body.zen .classic-toolbar-widget .ck.ck-dropdown .ck-dropdown__panel.ck-dropdown__panel_s {
+    top: auto;
+    bottom: 100%;
+  }
+}

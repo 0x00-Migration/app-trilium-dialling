@@ -1,0 +1,1 @@
+export{i as startAppAroundLayout}from"./startup.desktop-DFYPpXJl.js";

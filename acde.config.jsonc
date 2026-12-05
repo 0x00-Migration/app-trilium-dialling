@@ -1,27 +1,183 @@
 {
   "$schema": "./acde.config.schema.json",
-  // A window app: a plain web page (index.html), with an optional backend in server.ts. System features come from
-  // acde:* modules (import { fs } from 'acde:fs'), granted by capabilities. For editor types write
-  // /// <reference types="@acde/api/app" /> (the app modules; shell modules are only for desktops and their own apps).
   "type": "app",
-  "id": "my-app",
-  "label": "My App",
-  // icon: a freedesktop icon name (application-x-executable, accessories-calculator …) or an .svg / .png in the project (like "icon.svg"),
-  // copied into the package at build time.
-  "icon": "application-x-executable",
-  "entry": "index.html",
-  // capabilities: the system features the app uses. "fs": true gives the app's private folder and the folders the user
-  // picks for it; name public places in fs.roots, and declaring one is what gives the app access to it:
-  // "fs": { "roots": ["documents"] }
-  // (desktop, documents, downloads, music, pictures, videos).
+  "id": "trilium",
+  "label": "Trilium Notes",
+  "icon": "public/trilium-icon.svg",
+  "entry": "/",
+  "size": [1280, 800],
+  "heapMb": 1024,
+  "multiple": true,
   "capabilities": {},
-  // optional: capabilities the app can run without; they are not imported statically but taken with
-  // await import('acde:<name>'), which rejects where the platform lacks them.
   "optional": [],
-  // services: desktop services the app uses (import 'acde:<name>'); not the name of a system module.
   "services": [],
-  // requests: the private requests the app accepts (another app calls open('my-app', { kind: '<name>' }));
-  // schemes: the URL schemes whose links it opens (lower case, without the colon).
   "requests": [],
-  "schemes": []
+  "schemes": [],
+  "backend": {
+    "entry": "src/server.ts",
+    "port": 8080,
+    "files": ["trilium-dist"]
+  },
+  "actions": [
+    {
+      "name": "get_status",
+      "description": "Get Trilium Notes initialization status, login state, active note, and vault summary.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnly": true
+      }
+    },
+    {
+      "name": "search_notes",
+      "description": "Full-text search notes in Trilium Notes across both titles and body content.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query string (matches titles and full-text note body)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of results to return (default 20)."
+          }
+        },
+        "required": ["query"]
+      },
+      "annotations": {
+        "readOnly": true
+      }
+    },
+    {
+      "name": "get_note",
+      "description": "Read a specific note's title, HTML and plain-text content, tags, child notes, and revision count.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "The Trilium note ID (e.g. 'root' or a specific noteId)."
+          }
+        },
+        "required": ["noteId"]
+      },
+      "annotations": {
+        "readOnly": true
+      }
+    },
+    {
+      "name": "create_note",
+      "description": "Create a new note in Trilium Notes under a parent note, optionally using a built-in template (meeting, cornell, weekly, adr, daily) and tags.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Title of the new note."
+          },
+          "content": {
+            "type": "string",
+            "description": "HTML or plain text body content of the note."
+          },
+          "parentNoteId": {
+            "type": "string",
+            "description": "Parent note ID (defaults to 'root')."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["text", "code", "book"],
+            "description": "Note type (defaults to 'text')."
+          },
+          "templateId": {
+            "type": "string",
+            "description": "Optional template ID: meeting, cornell, weekly, adr, daily."
+          },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Optional list of tag labels to attach to the note."
+          }
+        },
+        "required": ["title"]
+      }
+    },
+    {
+      "name": "update_note",
+      "description": "Update an existing note's title and/or body content (replace or append).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "The ID of the note to update."
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional new title for the note."
+          },
+          "content": {
+            "type": "string",
+            "description": "Optional HTML or plain text content."
+          },
+          "append": {
+            "type": "boolean",
+            "description": "If true, append content to existing note body instead of replacing."
+          }
+        },
+        "required": ["noteId"]
+      }
+    },
+    {
+      "name": "get_vault_analytics",
+      "description": "Compute Knowledge Base analytics: total notes, word count, attachments, revisions, top tags, empty notes, and recent edits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnly": true
+      }
+    },
+    {
+      "name": "export_markdown",
+      "description": "Export a note or entire subtree (default 'root') as clean Markdown with YAML frontmatter.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Root noteId to export (defaults to 'root')."
+          },
+          "includeChildren": {
+            "type": "boolean",
+            "description": "Whether to recursively export child notes (default true)."
+          }
+        }
+      },
+      "annotations": {
+        "readOnly": true
+      }
+    },
+    {
+      "name": "quick_capture",
+      "description": "Quickly append a timestamped entry to the Quick Capture Inbox note (auto-creates the Inbox note if absent).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Text or thought to capture into the Inbox."
+          },
+          "tag": {
+            "type": "string",
+            "description": "Optional tag to include with the captured entry."
+          }
+        },
+        "required": ["text"]
+      }
+    }
+  ]
 }

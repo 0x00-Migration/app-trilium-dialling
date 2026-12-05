@@ -1,0 +1,1 @@
+export{n as prepareEmbedBoxes}from"./note.desktop-lijGMj5C.js";

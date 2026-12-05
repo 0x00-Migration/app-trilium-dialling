@@ -1,0 +1,2 @@
+var e={code:`id`,week:{dow:1,doy:7},prevText:`mundur`,nextText:`maju`,todayText:`hari ini`,yearText:`Tahun`,monthText:`Bulan`,weekTextLong:`Minggu`,weekTextShort:`Mg`,dayText:`Hari`,listText:`Agenda`,allDayText:`Sehari
+penuh`,moreLinkText:`lebih`,noEventsText:`Tidak ada acara untuk ditampilkan`};export{e as default};

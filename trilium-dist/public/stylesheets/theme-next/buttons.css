@@ -1,0 +1,177 @@
+button.btn.btn-primary, button.btn.btn-secondary, button.btn.btn-sm:not(.select-button), button.btn.btn-success, button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text, .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text, .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text, button.ck.ck-button.ck-ai-assistant-form__icon-action {
+  min-width: 120px;
+  box-shadow: 1px 1px 1px var(--cmd-button-shadow-color);
+  border: unset;
+  background: var(--cmd-button-background-color);
+  color: var(--cmd-button-text-color);
+  border-radius: 6px;
+  justify-content: center;
+  align-items: center;
+  padding: 4px 16px;
+  display: inline-flex;
+}
+
+:is(button.btn.btn-primary, button.btn.btn-secondary, button.btn.btn-sm:not(.select-button), button.btn.btn-success, button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text, .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text, .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text, button.ck.ck-button.ck-ai-assistant-form__icon-action).dropdown-toggle-split {
+  min-width: unset;
+}
+
+button.btn.btn-primary:hover, button.btn.btn-secondary:hover, button.btn.btn-sm:not(.select-button):hover, button.btn.btn-success:hover, button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text:not(.ck-disabled):hover, .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text:not(.ck-disabled):hover, .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text:not(.ck-disabled):hover, button.ck.ck-button.ck-ai-assistant-form__icon-action:not(.ck-disabled):hover {
+  background: var(--cmd-button-hover-background-color);
+  color: var(--cmd-button-hover-text-color);
+}
+
+button.btn.btn-primary:active, button.btn.btn-secondary:active, button.btn.btn-sm:not(.select-button):active, button.btn.btn-success:active, button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text:not(.ck-disabled):active, .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text:not(.ck-disabled):active, .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text:not(.ck-disabled):active, button.ck.ck-button.ck-ai-assistant-form__icon-action:not(.ck-disabled):active {
+  opacity: .85;
+  box-shadow: unset;
+  transform: scale(.95);
+  background: var(--cmd-button-background-color) !important;
+  color: var(--cmd-button-text-color) !important;
+}
+
+button.btn.btn-primary:disabled, button.btn.btn-secondary:disabled, button.btn.btn-sm:not(.select-button):disabled, button.btn.btn-success:disabled, button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text.ck-disabled, .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text.ck-disabled, .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text.ck-disabled, button.ck.ck-button.ck-ai-assistant-form__icon-action.ck-disabled {
+  opacity: var(--cmd-button-disabled-opacity);
+}
+
+button.btn.btn-primary:focus-visible, button.btn.btn-secondary:focus-visible, button.btn.btn-sm:not(.select-button):focus-visible, button.btn.btn-success:focus-visible, button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text:not(.ck-disabled):focus-visible, .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text:not(.ck-disabled):focus-visible, .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text:not(.ck-disabled):focus-visible, button.ck.ck-button.ck-ai-assistant-form__icon-action:not(.ck-disabled):focus-visible, .tn-focusable-button:focus-visible {
+  outline: 2px solid var(--input-focus-outline-color);
+}
+
+button.ck.ck-button.ck-ai-assistant-form__icon-action {
+  min-width: unset;
+  padding: 4px;
+}
+
+button.btn.btn-primary span.tn-icon, button.btn.btn-secondary span.tn-icon, button.btn.btn-sm span.tn-icon, button.btn.btn-success span.tn-icon {
+  color: var(--cmd-button-icon-color);
+  margin-inline-end: .35em;
+  font-size: 1.2em;
+}
+
+button.btn.tn-icon-only span.tn-icon {
+  margin-inline-end: 0;
+}
+
+button.btn.btn-primary kbd, button.btn.btn-secondary kbd, button.btn.btn-sm kbd, button.btn.btn-success kbd {
+  background: var(--cmd-button-keyboard-shortcut-background);
+  color: var(--cmd-button-keyboard-shortcut-color);
+  text-transform: uppercase;
+  letter-spacing: .5pt;
+  margin-inline-start: .5em;
+  font-size: .6em;
+}
+
+:root .icon-action:not(.global-menu-button), :root .tn-tool-button, :root .btn-group .tn-tool-button:not(:last-child), :root .btn-group .tn-tool-button:last-child, :root button.ck.ck-button.ck-button-back {
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  text-align: center;
+  color: var(--icon-button-color);
+  border-radius: 8px;
+  padding: 0;
+  border: unset !important;
+}
+
+.btn-group .tn-tool-button + .tn-tool-button {
+  margin-inline-start: 4px !important;
+}
+
+:root .icon-action.destructive-action-icon {
+  --icon-button-color: var(--dropdown-item-icon-destructive-color);
+  --icon-button-hover-color: var(--dropdown-item-icon-destructive-color);
+}
+
+:root .icon-action.bx-x, :root .tn-tool-button.bx-x {
+  --icon-button-hover-background: var(--tab-close-button-hover-background);
+  --icon-button-hover-color: var(--tab-close-button-hover-color);
+  --icon-button-size: 24px;
+  --icon-button-icon-ratio: .8;
+  border-radius: 50%;
+}
+
+:root .icon-action:not(.global-menu-button):before, :root .tn-tool-button:before {
+  line-height: 1;
+  font-size: calc(var(--icon-button-size) * var(--icon-button-icon-ratio));
+  display: block;
+}
+
+:root .icon-action.disabled:before {
+  opacity: .5;
+}
+
+:root .icon-action:not(.global-menu-button):hover, :root .icon-action:not(.global-menu-button).show, :root .tn-tool-button:hover, :root .tn-tool-button.show, :root button.ck.ck-button.ck-button-back:hover {
+  background: var(--icon-button-hover-background);
+  color: var(--icon-button-hover-color);
+}
+
+:root .icon-action:not(.global-menu-button):active:before, :root .tn-tool-button:active:before {
+  transform: scale(.85);
+}
+
+:root .icon-action:not(.global-menu-button):focus-visible, :root .tn-tool-button:focus-visible, :root button.ck.ck-button.ck-button-back:focus-visible {
+  outline: 2px solid var(--input-focus-outline-color);
+}
+
+:root div.btn-group {
+  background: var(--button-group-background-color);
+  border-radius: 8px;
+  gap: 4px;
+  padding: 4px;
+  display: flex;
+}
+
+:root div.btn-group button, :root div.btn-group button.btn, :root div.btn-group button.btn.btn-secondary {
+  --cmd-button-background-color: transparent;
+  --cmd-button-shadow-color: transparent;
+  min-width: unset;
+  box-shadow: unset;
+  border-radius: 8px;
+  margin: 0;
+}
+
+:is(:root div.btn-group button, :root div.btn-group button.btn, :root div.btn-group button.btn.btn-secondary).active, :is(:root div.btn-group button, :root div.btn-group button.btn, :root div.btn-group button.btn.btn-secondary).active:hover {
+  background-color: var(--button-group-active-button-background-color);
+  color: var(--button-group-active-button-color);
+  box-shadow: 1px 1px 1px var(--button-group-active-button-shadow-color);
+}
+
+:root div.btn-group .icon-action {
+  --icon-button-size: 28px;
+  --icon-button-icon-ratio: .75;
+  width: calc(var(--icon-button-size) * 1.25);
+}
+
+:root .ck.ck-ai-assistant-form .ck-ai-assistant-form__viewmodes, :root .ck.ck-toolbar[role="radiogroup"] > .ck-toolbar__items, :root .ck.ck-emoji__categories-list {
+  background: var(--button-group-background-color);
+  border-radius: 8px;
+  gap: 4px;
+  padding: 4px;
+}
+
+:is(:root .ck.ck-ai-assistant-form .ck-ai-assistant-form__viewmodes, :root .ck.ck-toolbar[role="radiogroup"] > .ck-toolbar__items, :root .ck.ck-emoji__categories-list) button.ck.ck-button {
+  min-width: unset;
+  box-shadow: unset;
+  color: var(--cmd-button-text-color);
+  background: none;
+  border-color: #0000;
+  border-radius: 8px;
+  margin: 0;
+}
+
+:is(:root .ck.ck-ai-assistant-form .ck-ai-assistant-form__viewmodes, :root .ck.ck-toolbar[role="radiogroup"] > .ck-toolbar__items, :root .ck.ck-emoji__categories-list) button.ck.ck-button:hover:not(.ck-on) {
+  background: var(--cmd-button-hover-background-color);
+  color: var(--cmd-button-hover-text-color);
+}
+
+:is(:root .ck.ck-ai-assistant-form .ck-ai-assistant-form__viewmodes, :root .ck.ck-toolbar[role="radiogroup"] > .ck-toolbar__items, :root .ck.ck-emoji__categories-list) button.ck.ck-button:not(.ck-disabled):active {
+  opacity: .85;
+  transform: scale(.95);
+}
+
+:is(:root .ck.ck-ai-assistant-form .ck-ai-assistant-form__viewmodes, :root .ck.ck-toolbar[role="radiogroup"] > .ck-toolbar__items, :root .ck.ck-emoji__categories-list) button.ck.ck-button.ck-on, :is(:root .ck.ck-ai-assistant-form .ck-ai-assistant-form__viewmodes, :root .ck.ck-toolbar[role="radiogroup"] > .ck-toolbar__items, :root .ck.ck-emoji__categories-list) button.ck.ck-button.ck-on:hover {
+  background: var(--button-group-active-button-background-color);
+  color: var(--button-group-active-button-color);
+  box-shadow: 1px 1px 1px var(--button-group-active-button-shadow-color);
+}
+
+:is(:root .ck.ck-ai-assistant-form .ck-ai-assistant-form__viewmodes, :root .ck.ck-toolbar[role="radiogroup"] > .ck-toolbar__items, :root .ck.ck-emoji__categories-list) button.ck.ck-button:focus-visible {
+  outline: 2px solid var(--input-focus-outline-color);
+}

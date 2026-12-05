@@ -1,0 +1,1 @@
+var e=Object.assign({},{"sheets-note":{permission:{editErr:`You do not have permission to edit notes.`}}},{"sheets-note-ui":{note:{placeholder:`Type here`},rightClick:{addNote:`Add Note`,deleteNote:`Delete Note`,toggleNote:`Show/Hide Note`}}});export{e as default};
