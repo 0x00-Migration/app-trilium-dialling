@@ -20,21 +20,37 @@ process.env.NODE_ENV = "production";
 
 // Clear non-persistent ("Remember me" unchecked) sessions on cold backend boot so
 // closing and reopening the app always prompts for the password again, while
-// persistent "Remember me" sessions remain intact.
+// preserving the active session during intentional Dopame <-> Classic UI mode switching.
+const UI_SWITCH_MARKER = path.join(APP_DATA_DIR, ".ui-switching");
+let isUiModeSwitch = false;
 try {
-    const initDbPath = path.join(TRILIUM_DATA_DIR, "document.db");
-    if (fs.existsSync(initDbPath)) {
-        const cleanDb = new Database(initDbPath);
-        try {
-            cleanDb.exec("DELETE FROM sessions WHERE json_extract(data, '$.cookie.originalMaxAge') IS NULL");
-        } catch {
-            // sessions table may not exist yet before DB initialization
-        } finally {
-            cleanDb.close();
+    if (fs.existsSync(UI_SWITCH_MARKER)) {
+        const ts = Number(fs.readFileSync(UI_SWITCH_MARKER, "utf8").trim() || "0");
+        fs.unlinkSync(UI_SWITCH_MARKER);
+        if (Date.now() - ts < 15000) {
+            isUiModeSwitch = true;
         }
     }
 } catch {
     // ignore
+}
+
+if (!isUiModeSwitch) {
+    try {
+        const initDbPath = path.join(TRILIUM_DATA_DIR, "document.db");
+        if (fs.existsSync(initDbPath)) {
+            const cleanDb = new Database(initDbPath);
+            try {
+                cleanDb.exec("DELETE FROM sessions WHERE json_extract(data, '$.cookie.originalMaxAge') IS NULL");
+            } catch {
+                // sessions table may not exist yet before DB initialization
+            } finally {
+                cleanDb.close();
+            }
+        }
+    } catch {
+        // ignore
+    }
 }
 
 interface NoteTemplate {
@@ -234,6 +250,17 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
 
     if (!pathname.startsWith("/api/dopame/")) {
         return false;
+    }
+
+    // 0. Mark intentional UI mode switch so active login session survives navigation restart
+    if (pathname === "/api/dopame/prepare-switch" && req.method === "POST") {
+        try {
+            fs.writeFileSync(UI_SWITCH_MARKER, String(Date.now()), "utf8");
+        } catch {
+            // ignore
+        }
+        sendJson(res, 200, { ok: true });
+        return true;
     }
 
     // 1. Status
@@ -669,8 +696,25 @@ const origCreateServer = http.createServer.bind(http);
             return;
         }
 
+        // Ensure trilium.sid always carries Max-Age so libacde's cookie jar persists it across
+        // rolling session updates and top-level navigations (/ <-> /classic.html).
+        // Cold restarts still clear non-"Remember me" sessions from SQLite unless .ui-switching is present.
+        const origSetHeader = res.setHeader.bind(res);
+        (res as any).setHeader = function (name: string, value: any) {
+            if (typeof name === "string" && name.toLowerCase() === "set-cookie" && value) {
+                const list = Array.isArray(value) ? value.map(String) : [String(value)];
+                const patched = list.map((c) => {
+                    if (c.startsWith("trilium.sid=") && !/;\s*(Max-Age|Expires)=/i.test(c)) {
+                        return `${c}; Max-Age=86400`;
+                    }
+                    return c;
+                });
+                return origSetHeader(name, Array.isArray(value) ? patched : patched[0]);
+            }
+            return origSetHeader(name, value);
+        };
+
         // Convert 302 redirect on SPA auth POST requests into 200 JSON while preserving Set-Cookie
-        // and ensure trilium.sid always carries Max-Age so libacde's cookie jar persists it in-session.
         const isAuthPost = req.method === "POST"
             && (urlStr.startsWith("/login") || urlStr.startsWith("/set-password") || urlStr.startsWith("/logout"));
         const isSpaFetch = req.headers["x-dopame-fetch"] === "1";
@@ -685,17 +729,6 @@ const origCreateServer = http.createServer.bind(http);
                     for (const [k, v] of Object.entries(hdrs)) {
                         res.setHeader(k, v as any);
                     }
-                }
-                const setCookie = res.getHeader("set-cookie");
-                if (setCookie) {
-                    const list = Array.isArray(setCookie) ? setCookie.map(String) : [String(setCookie)];
-                    const patched = list.map((c) => {
-                        if (c.startsWith("trilium.sid=") && !/;\s*(Max-Age|Expires)=/i.test(c)) {
-                            return `${c}; Max-Age=86400`;
-                        }
-                        return c;
-                    });
-                    res.setHeader("set-cookie", patched);
                 }
                 if (isSpaFetch && statusCode >= 300 && statusCode < 400) {
                     redirectedTo = String(res.getHeader("location") || "/");

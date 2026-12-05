@@ -357,6 +357,7 @@ async function registerAcdeActions() {
         if (mode !== "dopame" && mode !== "classic") {
             return { error: { code: "invalid_args", message: "mode must be 'dopame' or 'classic'" } };
         }
+        await fetch("/api/dopame/prepare-switch", { method: "POST" }).catch(() => {});
         localStorage.setItem("trilium_ui_mode", mode);
         if (mode === "dopame") {
             setTimeout(() => { window.location.href = "/?mode=dopame"; }, 30);
@@ -734,7 +735,8 @@ function mountDock() {
     `;
     document.body.appendChild(dock);
 
-    document.getElementById("dopame-btn-switch-native").addEventListener("click", () => {
+    document.getElementById("dopame-btn-switch-native").addEventListener("click", async () => {
+        await fetch("/api/dopame/prepare-switch", { method: "POST" }).catch(() => {});
         localStorage.setItem("trilium_ui_mode", "dopame");
         window.location.href = "/?mode=dopame";
     });
@@ -817,10 +819,13 @@ function init() {
         if (labelTimer) return;
         labelTimer = setTimeout(() => {
             labelTimer = null;
+            if (!document.getElementById("dopame-dock")) mountDock();
             applySemanticLabels();
-        }, 800);
+        }, 600);
     });
     observer.observe(document.body || document.documentElement, { childList: true });
+    setTimeout(() => { if (!document.getElementById("dopame-dock")) mountDock(); }, 1200);
+    setTimeout(() => { if (!document.getElementById("dopame-dock")) mountDock(); }, 3000);
 }
 
 if (document.readyState === "loading") {

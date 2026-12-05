@@ -164,20 +164,28 @@ async function apiJson(method, path, body = undefined, retryCsrf = true) {
     return parsed;
 }
 
-async function postAuthForm(path, fields) {
+async function postAuthForm(path, fields, retryCsrf = true) {
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(fields)) {
         if (v !== undefined && v !== null) params.append(k, String(v));
     }
+    const headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "x-dopame-fetch": "1"
+    };
+    if (state.csrfToken) {
+        headers["x-csrf-token"] = state.csrfToken;
+    }
     const resp = await fetch(path, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-            "x-dopame-fetch": "1"
-        },
+        headers,
         body: params.toString(),
         credentials: "include"
     });
+    if (resp.status === 403 && retryCsrf) {
+        await fetchBootstrap(3).catch(() => {});
+        return postAuthForm(path, fields, false);
+    }
     const text = await resp.text();
     let parsed = {};
     try {
@@ -483,7 +491,8 @@ async function moveBranchToParent(branchId, targetParentNoteId) {
 
 async function deleteNoteById(noteId) {
     if (!noteId || noteId === "root") return;
-    await apiJson("DELETE", `/api/notes/${encodeURIComponent(noteId)}`);
+    const taskId = "del" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    await apiJson("DELETE", `/api/notes/${encodeURIComponent(noteId)}?taskId=${encodeURIComponent(taskId)}&last=true`);
     state.openTabs = state.openTabs.filter((id) => id !== noteId);
     await loadTree();
     if (state.activeNoteId === noteId) {
@@ -579,6 +588,7 @@ function connectWebSocket() {
 // Auth Screens (Setup Wizard / Set Password / Login)
 // ============================================================
 function renderSetupScreen() {
+    localStorage.setItem("trilium_ui_mode", "dopame");
     document.title = "初始化向导 - Trilium Notes";
     appEl.innerHTML = `
         <div class="auth-screen">
@@ -757,7 +767,6 @@ async function renderWorkspaceShell() {
                 <button type="button" class="rail-btn" id="btn-export" title="笔记洞察与 Markdown 导出" aria-label="打开笔记洞察与 Markdown 导出">⬇️</button>
                 <div class="rail-spacer"></div>
                 <button type="button" class="rail-btn" id="btn-toggle-sidebar" title="折叠/展开笔记树" aria-label="Toggle Note Tree Sidebar">◧</button>
-                <button type="button" class="rail-btn" id="btn-switch-classic-rail" title="切换到原版 TriliumNext 上游界面" aria-label="Switch to Classic Upstream UI">🏛️</button>
                 <button type="button" class="rail-btn" id="btn-toggle-theme" title="切换浅色/深色主题" aria-label="Toggle Theme">${state.theme === "dark" ? "☀️" : "🌙"}</button>
                 <button type="button" class="rail-btn" id="btn-logout" title="退出登录" aria-label="Log Out">🚪</button>
             </nav>
@@ -891,14 +900,13 @@ function bindWorkspaceEvents() {
         document.getElementById("right-pane").classList.toggle("collapsed", state.rightPaneCollapsed);
     });
 
-    const goClassic = () => {
-        flushPendingSave().finally(() => {
-            localStorage.setItem("trilium_ui_mode", "classic");
-            window.location.href = "/classic.html";
-        });
+    const goClassic = async () => {
+        await flushPendingSave().catch(() => {});
+        await fetch("/api/dopame/prepare-switch", { method: "POST" }).catch(() => {});
+        localStorage.setItem("trilium_ui_mode", "classic");
+        window.location.href = "/classic.html";
     };
     document.getElementById("btn-switch-classic").addEventListener("click", goClassic);
-    document.getElementById("btn-switch-classic-rail").addEventListener("click", goClassic);
 
     document.getElementById("btn-toggle-theme").addEventListener("click", toggleTheme);
     document.getElementById("btn-logout").addEventListener("click", performLogout);
@@ -2260,6 +2268,7 @@ async function registerAcdeActions() {
         if (mode !== "dopame" && mode !== "classic") {
             return { error: { code: "invalid_args", message: "mode must be 'dopame' or 'classic'" } };
         }
+        await fetch("/api/dopame/prepare-switch", { method: "POST" }).catch(() => {});
         localStorage.setItem("trilium_ui_mode", mode);
         if (mode === "classic") {
             setTimeout(() => { window.location.href = "/classic.html"; }, 30);
@@ -2333,15 +2342,18 @@ async function bootApp() {
     if (forcedMode === "dopame") {
         localStorage.setItem("trilium_ui_mode", "dopame");
         try { history.replaceState(null, "", "/"); } catch {}
-    } else if (forcedMode === "classic" || localStorage.getItem("trilium_ui_mode") === "classic") {
+    } else if (forcedMode === "classic") {
         localStorage.setItem("trilium_ui_mode", "classic");
-        window.location.replace("/classic.html");
-        return;
     }
 
     registerAcdeActions();
     try {
         await fetchBootstrap(25);
+        if (state.boot?.dbInitialized && state.boot?.loggedIn && localStorage.getItem("trilium_ui_mode") === "classic") {
+            await fetch("/api/dopame/prepare-switch", { method: "POST" }).catch(() => {});
+            window.location.replace("/classic.html");
+            return;
+        }
         renderByBootState();
     } catch (err) {
         appEl.innerHTML = `

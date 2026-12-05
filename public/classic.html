@@ -32,7 +32,20 @@
             })();
         </script>
         <script>
-            window.bootstrapRequest = fetch("./bootstrap" + location.search);
+            window.bootstrapRequest = (async function fetchBootstrapWithRetry() {
+                let lastErr;
+                for (let i = 0; i < 20; i++) {
+                    try {
+                        const res = await fetch("./bootstrap" + location.search, { credentials: "include" });
+                        if (res.ok) return res;
+                    } catch (e) {
+                        lastErr = e;
+                    }
+                    await new Promise((r) => setTimeout(r, 250));
+                }
+                if (lastErr) throw lastErr;
+                return fetch("./bootstrap" + location.search, { credentials: "include" });
+            })();
             window.bootstrapRequest.catch(() => {});
         </script>
         <script>
