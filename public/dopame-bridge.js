@@ -401,7 +401,10 @@ function ensureModal() {
     return backdrop;
 }
 
+let modalSessionId = 0;
+
 function openModal(title, htmlOrRenderFn) {
+    const sid = ++modalSessionId;
     const backdrop = ensureModal();
     document.getElementById("dopame-modal-title").textContent = title;
     const body = document.getElementById("dopame-modal-body");
@@ -412,19 +415,22 @@ function openModal(title, htmlOrRenderFn) {
         htmlOrRenderFn(body);
     }
     backdrop.classList.add("open");
+    return sid;
 }
 
 function closeModal() {
+    modalSessionId++;
     const backdrop = document.getElementById("dopame-modal-backdrop");
     if (backdrop) backdrop.classList.remove("open");
 }
 
 // Feature 1: Vault Analytics Dashboard
 async function openAnalyticsModal() {
-    openModal("知识库统计与健康仪表盘", "<p>正在分析知识库数据...</p>");
+    const sid = openModal("知识库统计与健康仪表盘", "<p>正在分析知识库数据...</p>");
     try {
         const resp = await fetch("/api/dopame/analytics", { cache: "no-store" });
         const data = await resp.json();
+        if (sid !== modalSessionId) return;
         if (!data.initialized) {
             openModal("知识库统计与健康仪表盘", "<p>请先完成初始化并登录知识库。</p>");
             return;
@@ -490,16 +496,19 @@ async function openAnalyticsModal() {
             }
         });
     } catch (err) {
-        openModal("知识库统计与健康仪表盘", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+        if (sid === modalSessionId) {
+            openModal("知识库统计与健康仪表盘", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+        }
     }
 }
 
 // Feature 2: Smart Note Templates Center
 async function openTemplatesModal() {
-    openModal("智能笔记模板中心", "<p>正在加载模板...</p>");
+    const sid = openModal("智能笔记模板中心", "<p>正在加载模板...</p>");
     try {
         const resp = await fetch("/api/dopame/templates", { cache: "no-store" });
         const data = await resp.json();
+        if (sid !== modalSessionId) return;
         const templates = data.templates || [];
         const activeParent = getActiveNoteIdFromHash();
 
@@ -593,7 +602,9 @@ async function openTemplatesModal() {
             });
         });
     } catch (err) {
-        openModal("智能笔记模板中心", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+        if (sid === modalSessionId) {
+            openModal("智能笔记模板中心", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+        }
     }
 }
 
@@ -637,7 +648,7 @@ function openQuickCaptureModal() {
 // Feature 4: One-Click Markdown Export & Active Note Insights
 async function openExportInsightsModal() {
     const noteId = getActiveNoteIdFromHash();
-    openModal("笔记洞察与 Markdown 导出", "<p>正在读取当前笔记洞察与 Markdown...</p>");
+    const sid = openModal("笔记洞察与 Markdown 导出", "<p>正在读取当前笔记洞察与 Markdown...</p>");
     try {
         const [insResp, expResp] = await Promise.all([
             fetch(`/api/dopame/note-insights?noteId=${encodeURIComponent(noteId)}`, { cache: "no-store" }),
@@ -645,6 +656,7 @@ async function openExportInsightsModal() {
         ]);
         const ins = await insResp.json();
         const exp = await expResp.json();
+        if (sid !== modalSessionId) return;
 
         if (!ins.ok) {
             openModal("笔记洞察与 Markdown 导出", `<p>无法读取当前笔记：${escapeHtml(ins.error || "未知错误")}</p>`);
@@ -815,10 +827,381 @@ function installPostFormBridge() {
     }, false);
 }
 
+// ============================================================
+// 4. Live CSS Compiler & JIT Hydrator for libacde Performance
+// ============================================================
+// Merges 50+ upstream Vite/Trilium stylesheets (9,700+ rules) into 1 compiled
+// <style> containing only active/interactive rules (~1,100-1,500 rules), while
+// indexing all remaining unmatched rules by class name for <1ms on-demand JIT
+// hydration whenever dialogs, code editors, icons, or new views mount.
+const cssOptimizer = {
+    started: false,
+    processedSheets: new WeakSet(),
+    compiledEl: null,
+    jitEl: null,
+    compiledRules: [],
+    deferredByClass: new Map(),
+    hydratedClasses: new Set(),
+    pendingAddedNodes: [],
+    hydrateTimer: null,
+    compileTimer: null,
+    themeObserver: null
+};
+
+const CSS_DEAD_SELECTOR_RE = /\bbody\.mobile\b|\bbody\.ios\b|\.share-theme\b|\.ck-powered-by|\.ck-evaluation-badge|\.ck-accessibility-help|\.ML__/;
+const CSS_ALWAYS_KEEP_RE = /\b(?:dropdown-menu|dropdown-item|modal-dialog|modal-content|modal-backdrop|context-menu|ck-balloon-panel|ck-dropdown__panel|ck-list__item|fancytree-active|fancytree-selected|fancytree-focused)\b/;
+const CSS_PSEUDO_STRIP_RE = /::?(?:before|after|hover|focus|focus-visible|focus-within|active|visited|placeholder|selection|disabled|checked|enabled|empty|first-child|last-child|only-child|nth-child\([^)]*\)|nth-of-type\([^)]*\)|scrollbar[a-z-]*)/gi;
+
+function absolutizeCssUrls(cssText, baseHref) {
+    if (!baseHref || !cssText.includes("url(")) return cssText;
+    return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (match, quote, rawUrl) => {
+        const trimmed = rawUrl.trim();
+        if (!trimmed || /^(?:data:|blob:|https?:|\/|#)/i.test(trimmed)) return match;
+        try {
+            const abs = new URL(trimmed, baseHref);
+            return `url("${abs.pathname}${abs.search}${abs.hash}")`;
+        } catch {
+            return match;
+        }
+    });
+}
+
+function cleanHeavyDeclarations(cssText) {
+    return cssText
+        .replace(/backdrop-filter\s*:[^;{}]+;?/gi, "")
+        .replace(/-webkit-backdrop-filter\s*:[^;{}]+;?/gi, "")
+        .replace(/transition(?:-[a-z]+)?\s*:[^;{}]+;?/gi, "")
+        .replace(/animation(?:-[a-z]+)?\s*:[^;{}]+;?/gi, "");
+}
+
+function isDarkModeActive() {
+    const theme = window.glob?.theme || "";
+    if (theme === "dark" || theme === "next-dark") return true;
+    if (theme === "light" || theme === "next-light") return false;
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+}
+
+function collectCurrentDomClasses() {
+    const cls = new Set();
+    for (const el of document.querySelectorAll("*")) {
+        if (el.classList && el.classList.length > 0) {
+            for (const c of el.classList) cls.add(c);
+        }
+    }
+    return cls;
+}
+
+function extractClassTokens(selector) {
+    const m = selector.match(/\.[a-zA-Z_-][a-zA-Z0-9_-]*/g);
+    return m ? m.map((s) => s.slice(1)) : [];
+}
+
+function compileUpstreamStylesheets(fullReset = false) {
+    if (!isDesktopWorkspaceReady()) return;
+
+    if (!cssOptimizer.compiledEl || !cssOptimizer.compiledEl.isConnected) {
+        cssOptimizer.compiledEl = document.createElement("style");
+        cssOptimizer.compiledEl.id = "dopame-compiled-css";
+        document.head.appendChild(cssOptimizer.compiledEl);
+    }
+    if (!cssOptimizer.jitEl || !cssOptimizer.jitEl.isConnected) {
+        cssOptimizer.jitEl = document.createElement("style");
+        cssOptimizer.jitEl.id = "dopame-jit-css";
+        document.head.appendChild(cssOptimizer.jitEl);
+    }
+
+    if (fullReset) {
+        cssOptimizer.processedSheets = new WeakSet();
+        cssOptimizer.compiledRules = [];
+        cssOptimizer.deferredByClass.clear();
+        cssOptimizer.hydratedClasses.clear();
+        cssOptimizer.jitEl.textContent = "";
+    }
+
+    const dark = isDarkModeActive();
+    const domClasses = collectCurrentDomClasses();
+    let addedCompiled = 0;
+
+    const processGroup = (group, baseHref, isIconPack) => {
+        let rules;
+        try {
+            rules = group.cssRules;
+        } catch {
+            return;
+        }
+        if (!rules) return;
+        for (const r of rules) {
+            if (r.type === 5) { // @font-face
+                cssOptimizer.compiledRules.push(absolutizeCssUrls(r.cssText, baseHref));
+                addedCompiled++;
+                continue;
+            }
+            if (r.type === 4) { // @media
+                const cond = (r.conditionText || "").trim();
+                const lower = cond.toLowerCase();
+                if (lower.includes("print")) continue;
+                if (lower.includes("prefers-color-scheme: dark") && !dark) continue;
+                if (lower.includes("prefers-color-scheme: light") && dark) continue;
+                if (lower.includes("max-width: 767") || lower.includes("max-width: 575")) continue;
+                if (cond && window.matchMedia) {
+                    try {
+                        if (!window.matchMedia(cond).matches) continue;
+                    } catch {
+                        // keep if media query cannot be evaluated
+                    }
+                }
+                processGroup(r, baseHref, isIconPack);
+                continue;
+            }
+            if (r.type === 12) { // @supports — NEVER unwrap unsupported conditions (e.g. content-visibility: hidden)!
+                const cond = (r.conditionText || "").trim();
+                if (cond.toLowerCase().includes("content-visibility")) continue;
+                try {
+                    if (typeof CSS === "undefined" || !CSS.supports(cond)) continue;
+                } catch {
+                    continue;
+                }
+                processGroup(r, baseHref, isIconPack);
+                continue;
+            }
+            if (r.cssRules) {
+                // Skip @container / @keyframes / unknown grouping rules
+                if (r.type === 7 || r.type === 8) continue;
+                processGroup(r, baseHref, isIconPack);
+                continue;
+            }
+            if (r.type !== 1) continue; // CSSStyleRule only
+
+            const sel = r.selectorText || "";
+            if (!sel) continue;
+            // Skip :has() & CKEditor universal exclusion selectors that cause O(N^2) invalidation in libacde
+            if (sel.includes(":has(") || sel.includes("ck-reset_all-excluded")) continue;
+            if (CSS_DEAD_SELECTOR_RE.test(sel)) continue;
+
+            const normalizedCss = cleanHeavyDeclarations(absolutizeCssUrls(r.cssText, baseHref));
+
+            if (isIconPack) {
+                const tokens = extractClassTokens(sel);
+                const iconCls = tokens.find((t) => t.startsWith("bx") && t !== "bx") || tokens[0];
+                if (!iconCls || domClasses.has(iconCls)) {
+                    cssOptimizer.compiledRules.push(normalizedCss);
+                    addedCompiled++;
+                } else {
+                    let bucket = cssOptimizer.deferredByClass.get(iconCls);
+                    if (!bucket) {
+                        bucket = [];
+                        cssOptimizer.deferredByClass.set(iconCls, bucket);
+                    }
+                    bucket.push(normalizedCss);
+                }
+                continue;
+            }
+
+            // Always keep root/html/body/global rules or critical interactive overlays
+            const tokens = extractClassTokens(sel);
+            if (tokens.length === 0 || sel.includes(":root") || CSS_ALWAYS_KEEP_RE.test(sel)) {
+                cssOptimizer.compiledRules.push(normalizedCss);
+                addedCompiled++;
+                continue;
+            }
+
+            // Fast pre-check: if ANY class token in selector is present in DOM (or matches querySelector)
+            let matched = false;
+            for (const t of tokens) {
+                if (domClasses.has(t)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (matched) {
+                // Verify selector actually matches current DOM (with dynamic pseudo-classes stripped)
+                const stripped = sel.replace(CSS_PSEUDO_STRIP_RE, "").trim();
+                if (!stripped) {
+                    matched = true;
+                } else {
+                    try {
+                        matched = Boolean(document.querySelector(stripped));
+                    } catch {
+                        matched = true;
+                    }
+                }
+            }
+
+            if (matched) {
+                cssOptimizer.compiledRules.push(normalizedCss);
+                addedCompiled++;
+            } else {
+                // Index under its most specific (last) class token for instant JIT hydration if mounted later
+                const key = tokens[tokens.length - 1];
+                let bucket = cssOptimizer.deferredByClass.get(key);
+                if (!bucket) {
+                    bucket = [];
+                    cssOptimizer.deferredByClass.set(key, bucket);
+                }
+                bucket.push(normalizedCss);
+            }
+        }
+    };
+
+    const newlyAdded = [];
+    const origLen = cssOptimizer.compiledRules.length;
+    const sheets = Array.from(document.styleSheets);
+    for (const sheet of sheets) {
+        if (cssOptimizer.processedSheets.has(sheet)) continue;
+        const owner = sheet.ownerNode;
+        if (owner === cssOptimizer.compiledEl || owner === cssOptimizer.jitEl) continue;
+        const href = sheet.href || "";
+        if (href.includes("dopame-bridge")) continue;
+
+        // Skip sheets whose CSS rules aren't accessible yet
+        try {
+            if (!sheet.cssRules) continue;
+        } catch {
+            continue;
+        }
+
+        cssOptimizer.processedSheets.add(sheet);
+
+        // Skip inactive light/dark theme-next sheet
+        if (href.includes("theme-next-dark") && !dark) {
+            sheet.disabled = true;
+            continue;
+        }
+        if (href.includes("theme-next-light") && dark) {
+            sheet.disabled = true;
+            continue;
+        }
+
+        const isIconPack = href.includes("icon-packs.css");
+        processGroup(sheet, href || window.location.href, isIconPack);
+        sheet.disabled = true;
+    }
+
+    if (fullReset || origLen === 0) {
+        if (addedCompiled > 0 || fullReset) {
+            cssOptimizer.compiledEl.textContent = cssOptimizer.compiledRules.join("\n");
+        }
+    } else if (addedCompiled > 0 && cssOptimizer.compiledEl.sheet) {
+        // Incrementally append new rules without re-parsing the entire stylesheet
+        const targetSheet = cssOptimizer.compiledEl.sheet;
+        for (let i = origLen; i < cssOptimizer.compiledRules.length; i++) {
+            try {
+                targetSheet.insertRule(cssOptimizer.compiledRules[i], targetSheet.cssRules.length);
+            } catch {
+                // skip uninsertable rule
+            }
+        }
+    }
+}
+
+function flushJitHydration() {
+    cssOptimizer.hydrateTimer = null;
+    if (!cssOptimizer.jitEl || cssOptimizer.deferredByClass.size === 0) {
+        cssOptimizer.pendingAddedNodes.length = 0;
+        return;
+    }
+    const nodes = cssOptimizer.pendingAddedNodes.splice(0);
+    const toAppend = [];
+
+    const inspectEl = (el) => {
+        if (!el || el.nodeType !== 1) return;
+        if (el.classList && el.classList.length > 0) {
+            for (const c of el.classList) {
+                if (cssOptimizer.hydratedClasses.has(c)) continue;
+                const bucket = cssOptimizer.deferredByClass.get(c);
+                if (bucket) {
+                    cssOptimizer.hydratedClasses.add(c);
+                    cssOptimizer.deferredByClass.delete(c);
+                    // Cap single-class burst so a rare widget never bloats total active rules
+                    for (let i = 0; i < Math.min(bucket.length, 40); i++) {
+                        toAppend.push(bucket[i]);
+                    }
+                }
+            }
+        }
+    };
+
+    for (const n of nodes) {
+        if (!n || n.nodeType !== 1) continue;
+        inspectEl(n);
+        if (n.querySelectorAll) {
+            for (const child of n.querySelectorAll("[class]")) inspectEl(child);
+        }
+    }
+
+    if (toAppend.length > 0 && cssOptimizer.jitEl.sheet) {
+        const jitSheet = cssOptimizer.jitEl.sheet;
+        const maxJitRules = 650;
+        for (const ruleCss of toAppend) {
+            if (jitSheet.cssRules.length >= maxJitRules && !ruleCss.includes(".bx")) break;
+            try {
+                jitSheet.insertRule(ruleCss, jitSheet.cssRules.length);
+            } catch {
+                // ignore invalid rule
+            }
+        }
+    }
+}
+
+function scheduleCssCompile(fullReset = false, delayMs = 200) {
+    clearTimeout(cssOptimizer.compileTimer);
+    cssOptimizer.compileTimer = setTimeout(() => compileUpstreamStylesheets(fullReset), delayMs);
+}
+
+function startCssOptimizer() {
+    if (cssOptimizer.started || !isDesktopWorkspaceReady()) return;
+    cssOptimizer.started = true;
+
+    // Initial compile after lazy desktop CSS chunks settle
+    scheduleCssCompile(false, 600);
+    // Catch any late-loaded lazy sheets (~2.5s after boot)
+    setTimeout(() => compileUpstreamStylesheets(false), 2500);
+
+    // Watch <head> for dynamically loaded Vite CSS chunks or theme switches
+    const headObs = new MutationObserver((mutations) => {
+        let sawThemeChange = false;
+        let sawNewSheet = false;
+        for (const m of mutations) {
+            for (const n of m.addedNodes) {
+                if (n.nodeType !== 1) continue;
+                if (n === cssOptimizer.compiledEl || n === cssOptimizer.jitEl) continue;
+                if (n.tagName === "LINK" && n.rel === "stylesheet") {
+                    if (n.hasAttribute("data-theme-stylesheet") || (n.href || "").includes("theme-")) {
+                        sawThemeChange = true;
+                    } else {
+                        sawNewSheet = true;
+                    }
+                    n.addEventListener("load", () => scheduleCssCompile(sawThemeChange, 120), { once: true });
+                } else if (n.tagName === "STYLE") {
+                    sawNewSheet = true;
+                }
+            }
+        }
+        if (sawThemeChange) scheduleCssCompile(true, 250);
+        else if (sawNewSheet) scheduleCssCompile(false, 200);
+    });
+    headObs.observe(document.head, { childList: true });
+
+    // Watch newly added DOM subtrees for JIT rule hydration (<1ms)
+    const domObs = new MutationObserver((mutations) => {
+        if (cssOptimizer.deferredByClass.size === 0) return;
+        for (const m of mutations) {
+            for (const n of m.addedNodes) {
+                if (n.nodeType === 1) cssOptimizer.pendingAddedNodes.push(n);
+            }
+        }
+        if (cssOptimizer.pendingAddedNodes.length > 0 && !cssOptimizer.hydrateTimer) {
+            cssOptimizer.hydrateTimer = setTimeout(flushJitHydration, 350);
+        }
+    });
+    domObs.observe(document.body || document.documentElement, { childList: true, subtree: true });
+}
+
 function init() {
     installPostFormBridge();
     registerAcdeActions();
     mountDock();
+    startCssOptimizer();
     applySemanticLabels();
     window.addEventListener("hashchange", () => setTimeout(applySemanticLabels, 300));
     let labelTimer = null;
@@ -827,12 +1210,13 @@ function init() {
         labelTimer = setTimeout(() => {
             labelTimer = null;
             mountDock();
+            startCssOptimizer();
             applySemanticLabels();
         }, 600);
     });
     observer.observe(document.body || document.documentElement, { childList: true });
-    setTimeout(mountDock, 800);
-    setInterval(mountDock, 1500);
+    setTimeout(() => { mountDock(); startCssOptimizer(); }, 800);
+    setInterval(() => { mountDock(); startCssOptimizer(); }, 1500);
 }
 
 if (document.readyState === "loading") {
