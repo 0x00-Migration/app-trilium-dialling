@@ -1,1 +1,0 @@
-export{O as triliumSearchHighlighter}from"./launch-bar.desktop.mobile-fzov8ENK.js";

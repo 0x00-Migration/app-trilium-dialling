@@ -1,1 +1,0 @@
-export{m as default}from"./startup.desktop-DFYPpXJl.js";

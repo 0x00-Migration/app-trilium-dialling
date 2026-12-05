@@ -1,1 +1,0 @@
-export{t as NoteTypeBadges,n as NoteTypeDropdownContent,r as NoteTypeOptionsModal,a as codeLanguageItems,i as default,o as toSwitcherItems,s as useMimeTypes,c as useNoteTypeData,l as useNoteTypeItems}from"./NoteTypeSwitcher-CmE4sMV7.js";

@@ -1,1 +1,0 @@
-var e={code:`vi`,week:{dow:1,doy:4},prevText:`Trước`,nextText:`Tiếp`,todayText:`Hôm nay`,yearText:`Năm`,monthText:`Tháng`,weekTextLong:`Tuần`,weekTextShort:`Tu`,dayText:`Ngày`,listText:`Lịch biểu`,allDayText:`Cả ngày`,moreLinkText(e){return`+ thêm `+e},noEventsText:`Không có sự kiện để hiển thị`};export{e as default};

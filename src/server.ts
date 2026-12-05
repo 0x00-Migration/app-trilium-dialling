@@ -18,6 +18,25 @@ process.env.TRILIUM_PORT = SERVER_PORT;
 process.env.TRILIUM_ENV = "production";
 process.env.NODE_ENV = "production";
 
+// Clear non-persistent ("Remember me" unchecked) sessions on cold backend boot so
+// closing and reopening the app always prompts for the password again, while
+// persistent "Remember me" sessions remain intact.
+try {
+    const initDbPath = path.join(TRILIUM_DATA_DIR, "document.db");
+    if (fs.existsSync(initDbPath)) {
+        const cleanDb = new Database(initDbPath);
+        try {
+            cleanDb.exec("DELETE FROM sessions WHERE json_extract(data, '$.cookie.originalMaxAge') IS NULL");
+        } catch {
+            // sessions table may not exist yet before DB initialization
+        } finally {
+            cleanDb.close();
+        }
+    }
+} catch {
+    // ignore
+}
+
 interface NoteTemplate {
     id: string;
     name: string;
@@ -616,16 +635,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
     return false;
 }
 
-const BRIDGE_INJECT = `<link rel="stylesheet" href="/dopame-bridge.css"><script type="module" src="/dopame-bridge.js"></script>`;
-
-function isHtmlCandidatePath(urlStr: string): boolean {
-    const pathname = urlStr.split("?")[0];
-    if (pathname === "/" || pathname === "/login" || pathname === "/setup" || pathname === "/set-password") {
-        return true;
-    }
-    return false;
-}
-
 const origCreateServer = http.createServer.bind(http);
 
 (http as any).createServer = function patchedCreateServer(optionsOrListener: any, maybeListener?: any) {
@@ -642,6 +651,7 @@ const origCreateServer = http.createServer.bind(http);
                 // ignore if non-configurable
             }
         }
+
         const urlStr = req.url || "/";
         if (urlStr.startsWith("/api/dopame/")) {
             handleDopameApi(req, res).catch((err) => {
@@ -653,10 +663,13 @@ const origCreateServer = http.createServer.bind(http);
             return;
         }
 
-        if (req.method === "POST" && (urlStr.startsWith("/login") || urlStr.startsWith("/set-password") || urlStr.startsWith("/logout"))) {
-            // Ensure session cookie survives libacde page navigation even when "Remember me" is unchecked,
-            // and convert 302 redirect on x-dopame-fetch POSTs into 200 JSON while preserving Set-Cookie.
-            const isBridgeFetch = req.headers["x-dopame-fetch"] === "1";
+        // Convert 302 redirect on SPA auth POST requests into 200 JSON while preserving Set-Cookie
+        // so libacde's fetch() reliably commits Set-Cookie without requiring a full page reload.
+        if (
+            req.method === "POST"
+            && req.headers["x-dopame-fetch"] === "1"
+            && (urlStr.startsWith("/login") || urlStr.startsWith("/set-password") || urlStr.startsWith("/logout"))
+        ) {
             const origWriteHead = res.writeHead.bind(res);
             const origEnd = res.end.bind(res);
             let redirectedTo: string | null = null;
@@ -667,6 +680,8 @@ const origCreateServer = http.createServer.bind(http);
                         res.setHeader(k, v as any);
                     }
                 }
+                // libacde's cookie jar requires Max-Age/Expires to commit Set-Cookie;
+                // non-persistent sessions are cleared on cold backend startup above.
                 const setCookie = res.getHeader("set-cookie");
                 if (setCookie) {
                     const list = Array.isArray(setCookie) ? setCookie.map(String) : [String(setCookie)];
@@ -678,7 +693,7 @@ const origCreateServer = http.createServer.bind(http);
                     });
                     res.setHeader("set-cookie", patched);
                 }
-                if (isBridgeFetch && statusCode >= 300 && statusCode < 400) {
+                if (statusCode >= 300 && statusCode < 400) {
                     redirectedTo = String(res.getHeader("location") || "/");
                     res.removeHeader("location");
                     res.removeHeader("content-length");
@@ -693,77 +708,6 @@ const origCreateServer = http.createServer.bind(http);
                     return origEnd(payload, typeof chunk === "function" ? chunk : (typeof encoding === "function" ? encoding : cb));
                 }
                 return origEnd(chunk, encoding, cb);
-            };
-        }
-
-        if (req.method === "GET" && isHtmlCandidatePath(urlStr)) {
-            // Ensure uncompressed HTML so we can cleanly inject the Dopame OS bridge module
-            delete req.headers["accept-encoding"];
-
-            const origWriteHead = res.writeHead.bind(res);
-            const origWrite = res.write.bind(res);
-            const origEnd = res.end.bind(res);
-            const chunks: Buffer[] = [];
-            let isHtml = false;
-            let capturedStatus = 200;
-            let capturedHeaders: Record<string, any> | undefined;
-
-            const checkHtml = () => {
-                const ct = String(res.getHeader("content-type") || "");
-                return ct.toLowerCase().includes("text/html");
-            };
-
-            (res as any).writeHead = function (statusCode: number, statusMessageOrHeaders?: any, maybeHeaders?: any) {
-                capturedStatus = statusCode;
-                const hdrs = typeof statusMessageOrHeaders === "object" ? statusMessageOrHeaders : maybeHeaders;
-                if (hdrs) {
-                    for (const [k, v] of Object.entries(hdrs)) {
-                        res.setHeader(k, v as any);
-                    }
-                }
-                isHtml = checkHtml();
-                if (!isHtml) {
-                    return origWriteHead(statusCode, statusMessageOrHeaders as any, maybeHeaders as any);
-                }
-                res.removeHeader("content-length");
-                capturedHeaders = res.getHeaders();
-                return res;
-            };
-
-            (res as any).write = function (chunk: any, encoding?: any, cb?: any) {
-                if (!isHtml) isHtml = checkHtml();
-                if (!isHtml) {
-                    return origWrite(chunk, encoding, cb);
-                }
-                if (chunk) {
-                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === "string" ? encoding as BufferEncoding : "utf8"));
-                }
-                if (typeof encoding === "function") encoding();
-                else if (typeof cb === "function") cb();
-                return true;
-            };
-
-            (res as any).end = function (chunk?: any, encoding?: any, cb?: any) {
-                if (!isHtml) isHtml = checkHtml();
-                if (!isHtml) {
-                    return origEnd(chunk, encoding, cb);
-                }
-                if (chunk && typeof chunk !== "function") {
-                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === "string" ? encoding as BufferEncoding : "utf8"));
-                }
-                let html = Buffer.concat(chunks).toString("utf8");
-                if (!html.includes("/dopame-bridge.js")) {
-                    if (html.includes("</body>")) {
-                        html = html.replace("</body>", `${BRIDGE_INJECT}</body>`);
-                    } else {
-                        html += BRIDGE_INJECT;
-                    }
-                }
-                const outBuf = Buffer.from(html, "utf8");
-                res.removeHeader("content-length");
-                res.setHeader("content-length", String(outBuf.length));
-                origWriteHead(capturedStatus, res.getHeaders() as any);
-                return origEnd(outBuf, typeof chunk === "function" ? chunk : (typeof encoding === "function" ? encoding : cb));
             };
         }
 

@@ -1,1 +1,0 @@
-export{t as ResourceCredits,n as default}from"./resource_download-DMPELZzQ.js";

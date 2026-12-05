@@ -1,1 +1,0 @@
-export{p as IconPickerButton}from"./shell.desktop.mobile-uumxG-J7.js";

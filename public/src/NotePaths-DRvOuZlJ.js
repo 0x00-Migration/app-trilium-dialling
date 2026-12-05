@@ -1,1 +1,0 @@
-export{n as NotePathsWidget,t as default}from"./NotePaths-wrXCLm1B.js";

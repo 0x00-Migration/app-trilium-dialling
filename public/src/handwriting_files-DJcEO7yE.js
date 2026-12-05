@@ -1,1 +1,0 @@
-export{t as annotatePdf}from"./handwriting_files-y6yM94hs.js";

@@ -1,1 +1,0 @@
-export{t as CollectionControls}from"./CollectionProperties-DsilhMAF.js";

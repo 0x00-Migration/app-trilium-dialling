@@ -1,1 +1,0 @@
-export{Jt as notePathMenuItem}from"./status-bar.desktop-DvDPqDsP.js";

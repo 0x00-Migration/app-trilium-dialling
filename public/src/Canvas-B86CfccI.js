@@ -1,1 +1,0 @@
-export{n as CanvasEditor,t as default,r as getExcalidrawAssetPath}from"./Canvas-C8pejxBj.js";

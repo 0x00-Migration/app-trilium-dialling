@@ -1,1 +1,0 @@
-import{ct as e}from"./shell.desktop.mobile.login.setup.set_password.print-DDG8nYLG.js";function t({title:t,type:n,children:r,className:i,style:a}){return e(`div`,{className:`alert alert-${n} ${i??``}`,style:a,children:[t&&e(`h4`,{children:t}),r]})}export{t};

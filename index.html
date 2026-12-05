@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trilium Notes</title>
+  <link rel="stylesheet" href="./src/app.css" />
+</head>
+<body>
+  <div id="app" class="app-root">
+    <div class="boot-screen" role="status" aria-live="polite">
+      <img src="/trilium-icon.svg" alt="Trilium Notes" class="boot-logo" />
+      <div class="boot-text">正在启动 Trilium Notes...</div>
+    </div>
+  </div>
+  <input type="file" id="global-image-input" accept="image/*" style="display:none" aria-hidden="true" />
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

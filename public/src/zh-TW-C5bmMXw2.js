@@ -1,1 +1,0 @@
-var e=Object.assign({},{"sheets-note":{permission:{editErr:`暫無編輯批註的權限。`}}},{"sheets-note-ui":{note:{placeholder:`在此輸入`},rightClick:{addNote:`新增批註`,deleteNote:`刪除批註`,toggleNote:`顯示/隱藏批註`}}});export{e as default};

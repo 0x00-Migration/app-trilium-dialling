@@ -1,1 +1,0 @@
-export{r as AttributeDetail}from"./status-bar.desktop_launch-bar.mobile-OPgAi0Kf.js";
