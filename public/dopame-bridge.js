@@ -791,8 +791,16 @@ function init() {
     registerAcdeActions();
     mountDock();
     applySemanticLabels();
-    const observer = new MutationObserver(() => applySemanticLabels());
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    window.addEventListener("hashchange", () => setTimeout(applySemanticLabels, 300));
+    let labelTimer = null;
+    const observer = new MutationObserver(() => {
+        if (labelTimer) return;
+        labelTimer = setTimeout(() => {
+            labelTimer = null;
+            applySemanticLabels();
+        }, 800);
+    });
+    observer.observe(document.body || document.documentElement, { childList: true });
 }
 
 if (document.readyState === "loading") {
