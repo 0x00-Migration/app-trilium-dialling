@@ -355,6 +355,9 @@ function applySemanticLabels() {
             el.setAttribute("aria-label", label);
         }
     }
+    for (const f of document.querySelectorAll('form[action="/login"], form[action="login"], form[action="/set-password"], form[action="set-password"]')) {
+        if (!f.hasAttribute("novalidate")) f.setAttribute("novalidate", "");
+    }
 }
 
 function ensureModal() {
@@ -549,9 +552,16 @@ async function openTemplatesModal() {
                     delBtn.className = "dopame-btn dopame-btn-secondary";
                     delBtn.textContent = "删除";
                     delBtn.addEventListener("click", async () => {
-                        await fetch(`/api/dopame/templates?id=${encodeURIComponent(tpl.id)}`, { method: "DELETE" });
-                        showToast("已删除模板");
-                        openTemplatesModal();
+                        delBtn.disabled = true;
+                        try {
+                            const r = await fetch(`/api/dopame/templates?id=${encodeURIComponent(tpl.id)}`, { method: "DELETE" });
+                            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                            showToast("已删除模板");
+                            openTemplatesModal();
+                        } catch (err) {
+                            showToast(`删除失败：${err.message}`);
+                            delBtn.disabled = false;
+                        }
                     });
                     actionsBox.appendChild(delBtn);
                 }
@@ -567,16 +577,27 @@ async function openTemplatesModal() {
                     showToast("请填写模板名称和内容");
                     return;
                 }
-                const r = await fetch("/api/dopame/templates", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name, content })
-                });
-                if (r.ok) {
-                    showToast(`已保存模板：${name}`);
-                    openTemplatesModal();
-                } else {
-                    showToast("保存失败");
+                const saveBtn = container.querySelector("#dopame-save-tpl-btn");
+                saveBtn.disabled = true;
+                saveBtn.textContent = "保存中...";
+                try {
+                    const r = await fetch("/api/dopame/templates", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ name, content })
+                    });
+                    if (r.ok) {
+                        showToast(`已保存模板：${name}`);
+                        openTemplatesModal();
+                    } else {
+                        showToast("保存失败");
+                        saveBtn.disabled = false;
+                        saveBtn.textContent = "保存模板";
+                    }
+                } catch (err) {
+                    showToast(`保存失败：${err.message}`);
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = "保存模板";
                 }
             });
         });
@@ -749,6 +770,9 @@ function mountDock() {
 }
 
 function installPostFormBridge() {
+    for (const f of document.querySelectorAll('form[action="/login"], form[action="login"], form[action="/set-password"], form[action="set-password"]')) {
+        f.setAttribute("novalidate", "");
+    }
     document.addEventListener("submit", async (e) => {
         const form = e.target;
         if (!(form instanceof HTMLFormElement)) return;
@@ -758,6 +782,28 @@ function installPostFormBridge() {
         if (!["/set-password", "/login", "/logout"].includes(actionUrl.pathname)) return;
         if (e.defaultPrevented) return;
         e.preventDefault();
+        if (actionUrl.pathname === "/login") {
+            const pw = form.querySelector('input[name="password"]');
+            if (pw && !pw.value) {
+                showToast("请输入知识库密码");
+                pw.focus();
+                return;
+            }
+        }
+        if (actionUrl.pathname === "/set-password") {
+            const pw1 = form.querySelector('input[name="password1"]');
+            const pw2 = form.querySelector('input[name="password2"]');
+            if (pw1 && !pw1.value) {
+                showToast("请设置密码");
+                pw1.focus();
+                return;
+            }
+            if (pw1 && pw2 && pw1.value !== pw2.value) {
+                showToast("两次输入的密码不一致");
+                pw2.focus();
+                return;
+            }
+        }
         try {
             const fd = new FormData(form);
             const params = new URLSearchParams();
