@@ -1,6 +1,6 @@
 # Trilium Notes (Dopame OS 移植)
 
-基于 [TriliumNext/Trilium](https://github.com/TriliumNext/Trilium) `v0.108.0` 迁移到 Dopame OS（Bun + `bun:sqlite`）。前端直接使用上游编译产物（CKEditor 5、Fancytree 笔记树、修订历史、附件、搜索等），后端保持原版 Trilium 服务逻辑，另外在右下角挂了一个可收起的小工具条并注册了 8 个总管 action。
+基于 [TriliumNext/Trilium](https://github.com/TriliumNext/Trilium) `v0.108.0` 迁移到 Dopame OS（Bun + `bun:sqlite`）。前端直接使用上游编译产物（CKEditor 5、Fancytree 笔记树、修订历史、附件、搜索等），后端保持原版 Trilium 服务逻辑，另外在原版左侧图标栏集成了 4 个扩展功能并注册了 8 个总管 action。
 
 ## 原项目
 
@@ -51,15 +51,15 @@ acdev dev
 
 ## 新功能
 
-右下角工具条（`#dopame-dock`，点「工具」可折叠）提供 4 个补充面板：
+以下 4 个功能直接集成在原版最左侧垂直图标栏（`#launcher-container`，日历图标下方分隔线处），弹窗样式自动跟随当前 Trilium 主题：
 
-1. **笔记库统计**（点击「统计」）
+1. **笔记库统计**（柱状图图标，`#dopame-btn-analytics`）
    展示总笔记数、估算字数、修订数、附件数、常用标签、最近修改列表和空白笔记，点列表项可直接跳过去。
-2. **笔记模板**（点击「模板」）
+2. **笔记模板**（布局图标，`#dopame-btn-templates`）
    带 5 个常用模板（会议纪要、康奈尔笔记、项目周报、ADR、每日复盘），替换 `{{date}}` / `{{title}}` 后在当前节点下新建笔记；下方可增删自定义模板，保存在 `$ACDE_APP_DATA/dopame-templates.json`，重启后保留。
-3. **快速收件箱**（点击「速记」或按 `Ctrl+Shift+K`）
+3. **快速收件箱**（收件箱图标 `#dopame-btn-capture` 或按 `Ctrl+Shift+K`）
    弹出小输入框，直接把内容带时间戳追加到 `Quick Capture Inbox`（不存在时自动建），不需要切走当前笔记。
-4. **笔记信息与 Markdown 导出**（点击「导出」）
+4. **笔记信息与 Markdown 导出**（下载图标，`#dopame-btn-export`）
    查看当前笔记的字数、阅读时间、标签、修订数和反向链接，预览带 YAML Frontmatter 的 Markdown，支持复制或下载当前分支 / 整库 `.md`。
 
 ## 总管

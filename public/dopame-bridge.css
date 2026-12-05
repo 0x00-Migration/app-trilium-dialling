@@ -1,5 +1,4 @@
 /* 隔离主面板布局重算 */
-#dopame-dock,
 #dopame-modal-backdrop,
 #left-pane,
 #center-pane,
@@ -27,66 +26,55 @@
     pointer-events: none !important;
 }
 
-#dopame-dock {
-    position: fixed;
-    right: 16px;
-    bottom: 34px;
-    z-index: 99990;
+/* 融入原版左侧图标栏的工具按钮 */
+.dopame-launcher-sep {
+    width: 26px;
+    height: 1px;
+    margin: 4px auto;
+    background: var(--main-border-color, #dbdbdb);
+    flex-shrink: 0;
+}
+
+.dopame-launcher-btn {
+    width: 46px;
+    height: 40px;
+    margin: 1px auto;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--launcher-pane-text-color, var(--main-text-color, #333));
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border-radius: 999px;
-    background: #181a20;
-    color: #f3f4f6;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 12px;
-    user-select: none;
-}
-
-#dopame-dock.collapsed .dopame-dock-btn:not(.dopame-dock-toggle) {
-    display: none;
-}
-
-.dopame-dock-btn {
-    appearance: none;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.08);
-    color: #f3f4f6;
-    border-radius: 999px;
-    padding: 5px 10px;
-    font-size: 12px;
-    font-weight: 500;
+    justify-content: center;
     cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    transition: background 0.15s ease, border-color 0.15s ease;
-    white-space: nowrap;
+    flex-shrink: 0;
+    opacity: 0.92;
 }
 
-.dopame-dock-btn:hover {
-    background: rgba(99, 102, 241, 0.35);
-    border-color: rgba(129, 140, 248, 0.7);
+.dopame-launcher-btn:hover {
+    background: var(--active-item-background-color, rgba(0, 0, 0, 0.08));
+    opacity: 1;
 }
 
-.dopame-dock-toggle {
-    background: rgba(99, 102, 241, 0.25);
-    border-color: rgba(129, 140, 248, 0.55);
-    font-weight: 600;
+.dopame-launcher-btn svg {
+    width: 19px;
+    height: 19px;
+    display: block;
+    pointer-events: none;
 }
 
+/* 跟随原版主题变量的弹窗样式 */
 #dopame-modal-backdrop {
     position: fixed;
     inset: 0;
     z-index: 99995;
-    background: rgba(10, 12, 18, 0.62);
+    background: rgba(0, 0, 0, 0.42);
     display: none;
     align-items: center;
     justify-content: center;
     padding: 20px;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--main-font-family, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
 
 #dopame-modal-backdrop.open {
@@ -94,13 +82,13 @@
 }
 
 .dopame-modal {
-    width: min(780px, 94vw);
-    max-height: 85vh;
-    background: #1b1e26;
-    color: #eceff4;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 14px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    width: min(740px, 92vw);
+    max-height: 84vh;
+    background: var(--main-background-color, #ffffff);
+    color: var(--main-text-color, #1f2328);
+    border: 1px solid var(--main-border-color, #d0d7de);
+    border-radius: 8px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -110,70 +98,89 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 18px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.03);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--main-border-color, #d0d7de);
+    background: var(--accented-background-color, #f6f8fa);
 }
 
 .dopame-modal-title {
     margin: 0;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
+    color: var(--main-text-color, #1f2328);
 }
 
 .dopame-modal-close {
     appearance: none;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: transparent;
-    color: #d8dee9;
-    border-radius: 8px;
-    padding: 4px 10px;
+    border: 1px solid var(--button-border-color, var(--main-border-color, #d0d7de));
+    background: var(--button-background-color, transparent);
+    color: var(--main-text-color, #1f2328);
+    border-radius: 5px;
+    padding: 3px 10px;
     cursor: pointer;
-    font-size: 13px;
+    font-size: 12px;
 }
 
 .dopame-modal-close:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--active-item-background-color, rgba(0, 0, 0, 0.08));
 }
 
 .dopame-modal-body {
-    padding: 16px 18px;
+    padding: 16px;
     overflow-y: auto;
     flex: 1;
     font-size: 13px;
     line-height: 1.55;
 }
 
+.dopame-muted {
+    color: var(--muted-text-color, #656d76);
+}
+
+.dopame-hr {
+    border: none;
+    border-top: 1px solid var(--main-border-color, #d0d7de);
+    margin: 14px 0;
+}
+
+.dopame-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--main-text-color, #1f2328);
+}
+
 .dopame-stats-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
     gap: 10px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
 }
 
 .dopame-stat-card {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
-    padding: 12px;
+    background: var(--accented-background-color, #f6f8fa);
+    border: 1px solid var(--main-border-color, #d0d7de);
+    border-radius: 6px;
+    padding: 10px 12px;
 }
 
 .dopame-stat-value {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 700;
-    color: #818cf8;
+    color: var(--main-text-color, #1f2328);
 }
 
 .dopame-stat-label {
     font-size: 12px;
-    color: #9ca3af;
+    color: var(--muted-text-color, #656d76);
     margin-top: 2px;
 }
 
 .dopame-section-title {
     font-size: 13px;
     font-weight: 600;
-    color: #c7d2fe;
+    color: var(--main-text-color, #1f2328);
     margin: 14px 0 8px;
 }
 
@@ -184,11 +191,11 @@
 }
 
 .dopame-tag {
-    background: rgba(99, 102, 241, 0.2);
-    border: 1px solid rgba(129, 140, 248, 0.35);
-    color: #e0e7ff;
-    padding: 3px 9px;
-    border-radius: 999px;
+    background: var(--accented-background-color, #f0f2f5);
+    border: 1px solid var(--main-border-color, #d0d7de);
+    color: var(--main-text-color, #1f2328);
+    padding: 2px 8px;
+    border-radius: 4px;
     font-size: 12px;
 }
 
@@ -206,17 +213,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 8px 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    padding: 7px 10px;
+    background: var(--accented-background-color, #f6f8fa);
+    border: 1px solid var(--main-border-color, #d0d7de);
+    border-radius: 6px;
 }
 
 .dopame-link-btn {
     appearance: none;
     border: none;
     background: none;
-    color: #93c5fd;
+    color: var(--link-color, #0969da);
     cursor: pointer;
     text-align: left;
     font-size: 13px;
@@ -228,11 +235,11 @@
 }
 
 .dopame-template-card {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 10px;
+    background: var(--accented-background-color, #f6f8fa);
+    border: 1px solid var(--main-border-color, #d0d7de);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -241,55 +248,62 @@
 
 .dopame-btn {
     appearance: none;
-    border: 1px solid rgba(129, 140, 248, 0.5);
-    background: #4f46e5;
-    color: #fff;
-    border-radius: 8px;
-    padding: 6px 12px;
+    border: 1px solid #0d6efd;
+    background: #0d6efd;
+    color: #ffffff;
+    border-radius: 5px;
+    padding: 5px 12px;
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
 }
 
 .dopame-btn:hover {
-    background: #4338ca;
+    background: #0b5ed7;
+    border-color: #0a58ca;
+}
+
+.dopame-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .dopame-btn-secondary {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.18);
-    color: #e5e7eb;
+    background: var(--button-background-color, transparent);
+    border-color: var(--button-border-color, var(--main-border-color, #d0d7de));
+    color: var(--main-text-color, #1f2328);
 }
 
 .dopame-btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--active-item-background-color, rgba(0, 0, 0, 0.06));
 }
 
 .dopame-input,
 .dopame-textarea {
     width: 100%;
     box-sizing: border-box;
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 8px;
-    color: #f3f4f6;
-    padding: 8px 10px;
+    background: var(--input-background-color, var(--main-background-color, #ffffff));
+    border: 1px solid var(--main-border-color, #d0d7de);
+    border-radius: 5px;
+    color: var(--main-text-color, #1f2328);
+    padding: 7px 10px;
     font-size: 13px;
     margin-bottom: 10px;
     font-family: inherit;
 }
 
 .dopame-textarea {
-    min-height: 110px;
+    min-height: 104px;
     resize: vertical;
 }
 
 .dopame-pre {
-    background: rgba(0, 0, 0, 0.38);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    padding: 12px;
-    max-height: 300px;
+    background: var(--accented-background-color, #f6f8fa);
+    border: 1px solid var(--main-border-color, #d0d7de);
+    color: var(--main-text-color, #1f2328);
+    border-radius: 6px;
+    padding: 10px 12px;
+    max-height: 280px;
     overflow: auto;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px;
@@ -300,19 +314,19 @@
 #dopame-toast {
     position: fixed;
     right: 16px;
-    bottom: 62px;
+    bottom: 36px;
     z-index: 99999;
-    background: #1f2937;
-    color: #f9fafb;
-    border: 1px solid rgba(129, 140, 248, 0.6);
-    border-radius: 10px;
-    padding: 8px 14px;
+    background: var(--main-background-color, #ffffff);
+    color: var(--main-text-color, #1f2328);
+    border: 1px solid var(--main-border-color, #d0d7de);
+    border-radius: 6px;
+    padding: 7px 13px;
     font-size: 12px;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s ease;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    transition: opacity 0.18s ease;
+    font-family: var(--main-font-family, "Inter", -apple-system, sans-serif);
 }
 
 #dopame-toast.show {

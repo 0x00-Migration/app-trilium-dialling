@@ -421,7 +421,7 @@ async function openAnalyticsModal() {
         openModal("笔记库统计", (container) => {
             const tagsHtml = (data.topTags || []).length
                 ? data.topTags.map((t) => `<span class="dopame-tag">#${escapeHtml(t.name)} (${t.cnt})</span>`).join("")
-                : `<span style="color:#9ca3af">暂无标签</span>`;
+                : `<span class="dopame-muted">暂无标签</span>`;
 
             container.innerHTML = `
                 <div class="dopame-stats-grid">
@@ -451,7 +451,7 @@ async function openAnalyticsModal() {
                     closeModal();
                 });
                 const dateSpan = document.createElement("span");
-                dateSpan.style.color = "#9ca3af";
+                dateSpan.className = "dopame-muted";
                 dateSpan.style.fontSize = "11px";
                 dateSpan.textContent = (n.dateModified || "").slice(0, 16);
                 li.append(btn, dateSpan);
@@ -460,7 +460,7 @@ async function openAnalyticsModal() {
 
             const emptyList = container.querySelector("#dopame-empty-list");
             if (!(data.emptyNotes || []).length) {
-                emptyList.innerHTML = `<li class="dopame-list-item" style="color:#9ca3af">暂无空白文本笔记</li>`;
+                emptyList.innerHTML = `<li class="dopame-list-item dopame-muted">暂无空白文本笔记</li>`;
             } else {
                 for (const n of data.emptyNotes) {
                     const li = document.createElement("li");
@@ -496,11 +496,11 @@ async function openTemplatesModal() {
 
         openModal("笔记模板", (container) => {
             container.innerHTML = `
-                <label style="display:block;margin-bottom:4px;color:#c7d2fe;">新笔记标题</label>
+                <label class="dopame-label">新笔记标题</label>
                 <input type="text" id="dopame-tpl-title" class="dopame-input" placeholder="留空则使用模板名 + 日期" aria-label="新笔记标题" />
-                <div style="margin-bottom:10px;font-size:12px;color:#9ca3af;">父节点：<code>${escapeHtml(activeParent)}</code></div>
+                <div class="dopame-muted" style="margin-bottom:10px;font-size:12px;">父节点：<code>${escapeHtml(activeParent)}</code></div>
                 <div id="dopame-tpl-list"></div>
-                <hr style="border:none;border-top:1px solid rgba(255,255,255,0.1);margin:14px 0;" />
+                <hr class="dopame-hr" />
                 <div class="dopame-section-title">新建自定义模板</div>
                 <input type="text" id="dopame-custom-tpl-name" class="dopame-input" placeholder="模板名称，例如：周会记录" aria-label="自定义模板名称" />
                 <textarea id="dopame-custom-tpl-content" class="dopame-textarea" placeholder="支持 HTML 或纯文本，可使用 {{date}} 和 {{title}}" aria-label="自定义模板正文"></textarea>
@@ -514,7 +514,7 @@ async function openTemplatesModal() {
                 const info = document.createElement("div");
                 info.innerHTML = `
                     <div style="font-weight:600;margin-bottom:2px;">${escapeHtml(tpl.name)} <span class="dopame-tag" style="margin-left:6px;">${escapeHtml(tpl.category)}</span></div>
-                    <div style="font-size:12px;color:#9ca3af;">${escapeHtml(tpl.description)}</div>
+                    <div class="dopame-muted" style="font-size:12px;">${escapeHtml(tpl.description)}</div>
                 `;
                 const actionsBox = document.createElement("div");
                 actionsBox.style.display = "flex";
@@ -611,7 +611,7 @@ async function openTemplatesModal() {
 function openQuickCaptureModal() {
     openModal("快速收件箱", (container) => {
         container.innerHTML = `
-            <p style="margin-top:0;color:#9ca3af;">内容会附带时间追加到 <code>Quick Capture Inbox</code>（快捷键 <code>Ctrl+Shift+K</code>）。</p>
+            <p class="dopame-muted" style="margin-top:0;">内容会附带时间追加到 <code>Quick Capture Inbox</code>（快捷键 <code>Ctrl+Shift+K</code>）。</p>
             <textarea id="dopame-qc-text" class="dopame-textarea" placeholder="输入备忘、摘录或待办..." aria-label="快速记录内容"></textarea>
             <input type="text" id="dopame-qc-tag" class="dopame-input" placeholder="可选标签（如 idea、todo）" aria-label="快速记录标签" />
             <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -664,10 +664,10 @@ async function openExportInsightsModal() {
         openModal(`笔记导出 · ${ins.title || noteId}`, (container) => {
             const tagsHtml = (ins.tags || []).length
                 ? ins.tags.map((t) => `<span class="dopame-tag">#${escapeHtml(t.name)}${t.value ? "=" + escapeHtml(t.value) : ""}</span>`).join("")
-                : `<span style="color:#9ca3af">无标签</span>`;
+                : `<span class="dopame-muted">无标签</span>`;
             const backlinksHtml = (ins.backlinks || []).length
                 ? ins.backlinks.map((b) => `<button type="button" class="dopame-tag dopame-backlink-jump" data-id="${escapeHtml(b.noteId)}" style="cursor:pointer;">${escapeHtml(b.title)}</button>`).join("")
-                : `<span style="color:#9ca3af">无反向引用</span>`;
+                : `<span class="dopame-muted">无反向引用</span>`;
 
             container.innerHTML = `
                 <div class="dopame-stats-grid">
@@ -727,33 +727,49 @@ function isDesktopWorkspaceReady() {
 }
 
 function mountDock() {
-    const existing = document.getElementById("dopame-dock");
+    const existing = document.getElementById("dopame-launcher-group");
     if (!isDesktopWorkspaceReady()) {
         if (existing) existing.remove();
         return;
     }
-    if (existing) return;
+    const launcher = document.getElementById("launcher-container");
+    if (!launcher) return;
+    if (existing && existing.isConnected) return;
 
-    const dock = document.createElement("div");
-    dock.id = "dopame-dock";
-    dock.setAttribute("role", "toolbar");
-    dock.setAttribute("aria-label", "扩展工具栏");
-    dock.innerHTML = `
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-analytics" aria-label="笔记库统计">统计</button>
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-templates" aria-label="笔记模板">模板</button>
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-capture" aria-label="快速收件箱">速记</button>
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-export" aria-label="笔记信息与 Markdown 导出">导出</button>
-        <button type="button" class="dopame-dock-btn dopame-dock-toggle" id="dopame-btn-toggle" aria-label="折叠或展开工具栏">工具</button>
+    const group = document.createElement("div");
+    group.id = "dopame-launcher-group";
+    group.className = "launcher-slot";
+    group.style.display = "contents";
+    group.innerHTML = `
+        <div class="dopame-launcher-sep" aria-hidden="true"></div>
+        <button type="button" class="dopame-launcher-btn" id="dopame-btn-analytics" title="笔记库统计" aria-label="笔记库统计">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        </button>
+        <button type="button" class="dopame-launcher-btn" id="dopame-btn-templates" title="笔记模板" aria-label="笔记模板">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+        </button>
+        <button type="button" class="dopame-launcher-btn" id="dopame-btn-capture" title="快速收件箱 (Ctrl+Shift+K)" aria-label="快速收件箱">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+        </button>
+        <button type="button" class="dopame-launcher-btn" id="dopame-btn-export" title="笔记信息与 Markdown 导出" aria-label="笔记信息与 Markdown 导出">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
     `;
-    document.body.appendChild(dock);
+
+    // 插入到左侧图标栏第二个 spacer 之前（紧邻日历按钮下方），避免底部设置图标被挤出视野
+    const spacers = Array.from(launcher.querySelectorAll(".spacer"));
+    const anchorSpacer = spacers.length >= 2 ? spacers[spacers.length - 1] : spacers[0];
+    const anchorSlot = anchorSpacer ? anchorSpacer.closest(".launcher-slot") : null;
+    if (anchorSlot && anchorSlot.parentNode === launcher) {
+        launcher.insertBefore(group, anchorSlot);
+    } else {
+        launcher.appendChild(group);
+    }
 
     document.getElementById("dopame-btn-analytics").addEventListener("click", openAnalyticsModal);
     document.getElementById("dopame-btn-templates").addEventListener("click", openTemplatesModal);
     document.getElementById("dopame-btn-capture").addEventListener("click", openQuickCaptureModal);
     document.getElementById("dopame-btn-export").addEventListener("click", openExportInsightsModal);
-    document.getElementById("dopame-btn-toggle").addEventListener("click", () => {
-        dock.classList.toggle("collapsed");
-    });
 
     if (!dockHotkeysBound) {
         dockHotkeysBound = true;
