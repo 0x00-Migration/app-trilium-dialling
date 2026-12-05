@@ -347,7 +347,6 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.18s ease;
     font-family: var(--main-font-family, "Inter", -apple-system, sans-serif);
 }
 

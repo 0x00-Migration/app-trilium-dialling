@@ -723,7 +723,10 @@ function isDesktopWorkspaceReady() {
     if (document.querySelector('input[name="password"], input[name="password1"], form[action="/login"], form[action="login"]')) {
         return false;
     }
-    return Boolean(document.querySelector(".tree-wrapper, #launcher-pane, .note-split, .fancytree-container"));
+    return Boolean(
+        document.querySelector("#launcher-container .bx-cog") &&
+        document.querySelector(".note-split, .fancytree-container")
+    );
 }
 
 function mountDock() {
@@ -868,59 +871,885 @@ function installPostFormBridge() {
     }, false);
 }
 
-function maintainStylesheets() {
-    if (document.body && !document.body.classList.contains("backdrop-effects-disabled")) {
-        document.body.classList.add("backdrop-effects-disabled");
-    }
-    const prefersDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
-        const media = (link.getAttribute("media") || "").trim();
-        if (media.includes("prefers-color-scheme: dark")) {
-            link.disabled = !prefersDark;
-            continue;
+function installHiddenForceGraphGate() {
+    if (window.__dopameRafGated) return;
+    window.__dopameRafGated = true;
+    const origRaf = window.requestAnimationFrame.bind(window);
+    const origCaf = window.cancelAnimationFrame.bind(window);
+    const timerHandles = new Map();
+    let nextVirtualId = 90000000;
+    let cachedVis = false;
+    let cachedVisTs = 0;
+    let wasVis = false;
+    let activeGraphUntil = performance.now() + 5000;
+
+    const wakeGraph = (ms = 5000) => {
+        activeGraphUntil = Math.max(activeGraphUntil, performance.now() + ms);
+        cachedVisTs = 0;
+    };
+
+    window.addEventListener("hashchange", () => wakeGraph(5000), { passive: true });
+    window.addEventListener("resize", () => wakeGraph(3000), { passive: true });
+    document.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".note-map-container, .force-graph-container, #launcher-container, .tab-row-widget, .right-pane")) {
+            wakeGraph(5000);
         }
-        if (media.includes("prefers-color-scheme: light")) {
-            link.disabled = prefersDark;
-            continue;
+    }, { passive: true, capture: true });
+    document.addEventListener("pointerdown", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".note-map-container, .force-graph-container, #launcher-container")) {
+            wakeGraph(5000);
         }
-        try {
-            if (link.sheet && link.sheet.cssRules && link.sheet.cssRules.length === 0) {
-                link.disabled = true;
+    }, { passive: true, capture: true });
+    document.addEventListener("pointermove", (e) => {
+        if (cachedVis && e.target && e.target.closest && e.target.closest(".force-graph-container, .note-map-container")) {
+            activeGraphUntil = performance.now() + 2500;
+        }
+    }, { passive: true, capture: true });
+    document.addEventListener("wheel", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".note-map-container, .force-graph-container")) {
+            wakeGraph(3500);
+        }
+    }, { passive: true, capture: true });
+
+    function hasVisibleForceGraph() {
+        const now = performance.now();
+        if (now - cachedVisTs < 150) return cachedVis;
+        cachedVisTs = now;
+        const nodes = document.getElementsByClassName("force-graph-container");
+        let vis = false;
+        for (let i = 0; i < nodes.length; i++) {
+            const r = nodes[i].getBoundingClientRect();
+            if (r.width > 20 && r.height > 20) {
+                vis = true;
+                break;
             }
-        } catch {
-            // cross-origin or pending stylesheet
+        }
+        if (vis && !wasVis) {
+            activeGraphUntil = now + 5000;
+        }
+        wasVis = vis;
+        cachedVis = vis;
+        return vis;
+    }
+
+    window.requestAnimationFrame = function gatedRaf(cb) {
+        if (typeof cb === "function") {
+            let isFg = cb.__dopameIsFg;
+            if (isFg === undefined) {
+                isFg = Function.prototype.toString.call(cb).includes("autoPauseRedraw");
+                try { cb.__dopameIsFg = isFg; } catch {}
+            }
+            if (isFg) {
+                const vis = hasVisibleForceGraph();
+                const isSettled = performance.now() > activeGraphUntil;
+                if (!vis || isSettled) {
+                    const delay = vis ? 250 : 1000;
+                    const vid = ++nextVirtualId;
+                    const tid = setTimeout(() => {
+                        timerHandles.delete(vid);
+                        if (hasVisibleForceGraph() && performance.now() <= activeGraphUntil) {
+                            origRaf(cb);
+                        } else {
+                            cb(performance.now());
+                        }
+                    }, delay);
+                    timerHandles.set(vid, tid);
+                    return vid;
+                }
+            }
+        }
+        return origRaf(cb);
+    };
+
+    window.cancelAnimationFrame = function gatedCaf(id) {
+        if (timerHandles.has(id)) {
+            clearTimeout(timerHandles.get(id));
+            timerHandles.delete(id);
+            return;
+        }
+        return origCaf(id);
+    };
+}
+
+// 运行期无损样式合并器：将零散样式表合并为单表 + 静态主题变量内联 + 无上限 O(1) 按需激活
+const PREWARMED_CLASSES = [
+    "modal", "modal-dialog", "modal-content", "modal-header", "modal-body", "modal-footer",
+    "modal-title", "modal-backdrop", "modal-lg", "modal-xl", "modal-sm", "modal-dialog-scrollable",
+    "modal-dialog-centered", "btn-close", "fade", "show", "modal-open",
+    "dropdown", "dropdown-menu", "dropdown-item", "dropdown-divider", "dropdown-header",
+    "dropdown-toggle", "right-dropdown-menu", "popover", "popover-body", "popover-header",
+    "calendar-dropdown-widget", "calendar-dropdown-menu", "calendar-header", "calendar-body",
+    "calendar-grid", "calendar-day", "calendar-date", "calendar-date-today",
+    "calendar-date-other-month", "calendar-date-prev-month", "calendar-date-next-month",
+    "calendar-date-has-note", "calendar-week-number", "calendar-weekday",
+    "jump-to-note-dialog", "jump-to-note-results", "jump-to-note-search-icon",
+    "note-suggestion-list", "note-suggestion-item",
+    "recent-changes-dialog", "recent-changes-content", "recent-changes-group", "recent-changes-item",
+    "options-dialog", "options-section", "options-sidebar", "options-content",
+    "tn-card", "tn-card-body", "tn-card-section", "tn-card-option", "tn-card-option-label",
+    "tn-card-option-title", "tn-card-description",
+    "nav", "nav-tabs", "nav-pills", "nav-link", "nav-item", "tab-content", "tab-pane",
+    "form-control", "form-select", "form-check", "form-check-input", "form-check-label",
+    "form-label", "form-switch", "input-group", "input-group-text",
+    "alert", "alert-info", "alert-warning", "alert-danger", "badge", "list-group", "list-group-item",
+    "note-detail-note-map", "note-map-container", "force-graph-container",
+    "note-book-content", "note-book-card", "tn-note-card",
+    "ck-focused", "ck-blurred", "ck-on", "ck-off", "ck-disabled", "ck-selected", "ck-widget_selected",
+    "fancytree-active", "fancytree-focused", "fancytree-expanded", "fancytree-selected",
+    "active", "selected", "open", "visible", "disabled", "collapsed", "expanded", "with-hue"
+];
+
+const KEEP_ROOT_VAR_EXACT = new Set([
+    "--root-background", "--main-background-color", "--main-text-color", "--main-border-color",
+    "--main-font-family", "--main-font-size", "--accented-background-color", "--more-accented-background-color",
+    "--muted-text-color", "--link-color", "--button-background-color", "--button-border-color",
+    "--button-text-color", "--input-background-color", "--input-text-color",
+    "--active-item-background-color", "--active-item-text-color", "--launcher-pane-text-color",
+    "--launcher-pane-background-color", "--left-pane-background-color", "--left-pane-text-color",
+    "--menu-background-color", "--menu-background-color-no-backdrop", "--menu-text-color",
+    "--modal-background-color", "--dropdown-backdrop-filter", "--tooltip-backdrop-filter",
+    "--theme-style", "--theme-style-auto", "--tab-note-icons", "--mobile-toolbar-gap",
+    "--mermaid-theme", "--bs-body-color", "--bs-body-bg"
+]);
+
+const KEEP_ROOT_VAR_PREFIXES = [
+    "--scroll-rail-", "--native-titlebar-", "--note-map-"
+];
+
+function shouldKeepRootVarDynamic(name) {
+    if (KEEP_ROOT_VAR_EXACT.has(name)) return true;
+    for (let i = 0; i < KEEP_ROOT_VAR_PREFIXES.length; i++) {
+        if (name.startsWith(KEEP_ROOT_VAR_PREFIXES[i])) return true;
+    }
+    return false;
+}
+
+function splitCssTopLevel(str, sep) {
+    const out = [];
+    let paren = 0, brack = 0, q = "", start = 0;
+    for (let i = 0; i < str.length; i++) {
+        const c = str[i];
+        if (q) { if (c === "\\") { i++; continue; } if (c === q) q = ""; continue; }
+        if (c === '"' || c === "'") { q = c; continue; }
+        if (c === "(") paren++;
+        else if (c === ")") paren = Math.max(0, paren - 1);
+        else if (c === "[") brack++;
+        else if (c === "]") brack = Math.max(0, brack - 1);
+        else if (c === sep && paren === 0 && brack === 0) {
+            const part = str.slice(start, i).trim();
+            if (part) out.push(part);
+            start = i + 1;
         }
     }
-    const seenInline = new Set();
-    for (const st of document.querySelectorAll("style")) {
-        const txt = (st.textContent || "").trim();
-        if (!txt) continue;
-        if (seenInline.has(txt)) {
-            st.disabled = true;
+    const tail = str.slice(start).trim();
+    if (tail) out.push(tail);
+    return out;
+}
+
+function extractRequiredClasses(sel) {
+    // 剔除 (...) 与 [...] 内容，仅提取顶层必须命中的类名（绝不误杀 :not()/:is()）
+    let stripped = "";
+    let paren = 0, brack = 0, q = "";
+    for (let i = 0; i < sel.length; i++) {
+        const c = sel[i];
+        if (q) { if (c === "\\") { i++; continue; } if (c === q) q = ""; continue; }
+        if (c === '"' || c === "'") { q = c; continue; }
+        if (c === "(") { paren++; continue; }
+        if (c === ")") { paren = Math.max(0, paren - 1); continue; }
+        if (c === "[") { brack++; continue; }
+        if (c === "]") { brack = Math.max(0, brack - 1); continue; }
+        if (paren === 0 && brack === 0) stripped += c;
+    }
+    const classes = [];
+    const re = /\.((?:[a-zA-Z_-]|\\.)(?:[a-zA-Z0-9_-]|\\.)*)/g;
+    let m;
+    while ((m = re.exec(stripped)) !== null) {
+        let raw = m[1];
+        if (/\\[0-9a-fA-F]/.test(raw)) return [];
+        raw = raw.replace(/\\(.)/g, "$1");
+        if (raw && !classes.includes(raw)) classes.push(raw);
+    }
+    return classes;
+}
+
+function inlineStaticVars(text, safeMap, maxPasses = 5) {
+    if (!text.includes("var(") || safeMap.size === 0) return text;
+    let cur = text;
+    for (let pass = 0; pass < maxPasses; pass++) {
+        let changed = false;
+        let out = "";
+        let i = 0;
+        while (i < cur.length) {
+            const idx = cur.indexOf("var(", i);
+            if (idx < 0) {
+                out += cur.slice(i);
+                break;
+            }
+            out += cur.slice(i, idx);
+            let depth = 0, q = "", end = -1;
+            for (let j = idx + 3; j < cur.length; j++) {
+                const c = cur[j];
+                if (q) { if (c === "\\") { j++; continue; } if (c === q) q = ""; continue; }
+                if (c === '"' || c === "'") { q = c; continue; }
+                if (c === "(") depth++;
+                else if (c === ")") {
+                    depth--;
+                    if (depth === 0) { end = j; break; }
+                }
+            }
+            if (end < 0) {
+                out += cur.slice(idx);
+                break;
+            }
+            const inner = cur.slice(idx + 4, end).trim();
+            let comma = -1, p2 = 0, q2 = "";
+            for (let j = 0; j < inner.length; j++) {
+                const c = inner[j];
+                if (q2) { if (c === "\\") { j++; continue; } if (c === q2) q2 = ""; continue; }
+                if (c === '"' || c === "'") { q2 = c; continue; }
+                if (c === "(") p2++;
+                else if (c === ")") p2--;
+                else if (c === "," && p2 === 0) { comma = j; break; }
+            }
+            const varName = (comma >= 0 ? inner.slice(0, comma) : inner).trim();
+            const val = safeMap.get(varName);
+            if (val !== undefined && val.trim().length > 0 && !val.includes("!important")) {
+                out += val;
+                changed = true;
+                i = end + 1;
+                continue;
+            }
+            out += cur.slice(idx, end + 1);
+            i = end + 1;
+        }
+        cur = out;
+        if (!changed) break;
+    }
+    return cur;
+}
+
+const cssRuntime = {
+    initialized: false,
+    unifiedEl: null,
+    jitEl: null,
+    knownClasses: new Set(),
+    waitingByClass: new Map(),
+    prunedRootVars: new Map(),
+    safeInlineMap: new Map(),
+    pendingJitRules: [],
+    jitFlushScheduled: false,
+    absorbedSheets: new WeakSet(),
+    rebuildTimer: null,
+    domObserver: null
+};
+
+function isThemeMediaMismatch(link) {
+    const media = (link.getAttribute("media") || "").trim();
+    if (!media) return false;
+    const prefersDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (media.includes("prefers-color-scheme: dark")) return !prefersDark;
+    if (media.includes("prefers-color-scheme: light")) return prefersDark;
+    return false;
+}
+
+function ensureStyleHosts() {
+    const bridgeLink = document.querySelector('link[href*="dopame-bridge.css"]');
+    if (!cssRuntime.unifiedEl || !cssRuntime.unifiedEl.isConnected) {
+        cssRuntime.unifiedEl = document.getElementById("dopame-unified-css") || document.createElement("style");
+        cssRuntime.unifiedEl.id = "dopame-unified-css";
+        if (bridgeLink && bridgeLink.parentNode === document.head) {
+            document.head.insertBefore(cssRuntime.unifiedEl, bridgeLink);
         } else {
-            seenInline.add(txt);
-            if (st.disabled) st.disabled = false;
+            document.head.appendChild(cssRuntime.unifiedEl);
+        }
+    }
+    if (!cssRuntime.jitEl || !cssRuntime.jitEl.isConnected) {
+        cssRuntime.jitEl = document.getElementById("dopame-jit-css") || document.createElement("style");
+        cssRuntime.jitEl.id = "dopame-jit-css";
+        if (bridgeLink && bridgeLink.parentNode === document.head) {
+            document.head.insertBefore(cssRuntime.jitEl, bridgeLink);
+        } else {
+            document.head.appendChild(cssRuntime.jitEl);
         }
     }
 }
 
+function collectClassNamesFromAttr(el, targetSet) {
+    if (!el || !el.getAttribute) return;
+    const attr = el.getAttribute("class");
+    if (!attr) return;
+    const parts = attr.trim().split(/\s+/);
+    for (let i = 0; i < parts.length; i++) {
+        if (parts[i]) targetSet.add(parts[i]);
+    }
+}
+
+function flushJitRules() {
+    cssRuntime.jitFlushScheduled = false;
+    const batch = cssRuntime.pendingJitRules.splice(0);
+    if (batch.length === 0 || !cssRuntime.jitEl || !cssRuntime.jitEl.sheet) return;
+    const sheet = cssRuntime.jitEl.sheet;
+
+    // 若新激活规则引用了被剪裁的 :root 变量，自动按需补齐
+    const neededVars = [];
+    if (cssRuntime.prunedRootVars.size > 0) {
+        const varRe = /var\(\s*(--[a-zA-Z0-9_-]+)/g;
+        const queue = [];
+        const scanVars = (txt) => {
+            varRe.lastIndex = 0;
+            let m;
+            while ((m = varRe.exec(txt)) !== null) {
+                const name = m[1];
+                if (cssRuntime.prunedRootVars.has(name)) {
+                    const val = cssRuntime.prunedRootVars.get(name);
+                    cssRuntime.prunedRootVars.delete(name);
+                    neededVars.push(`${name}:${val}`);
+                    queue.push(val);
+                }
+            }
+        };
+        for (let i = 0; i < batch.length; i++) scanVars(batch[i]);
+        while (queue.length > 0) scanVars(queue.pop());
+    }
+
+    if (neededVars.length > 0) {
+        try {
+            sheet.insertRule(`:root{${neededVars.join(";")}}`, 0);
+        } catch {
+            // ignore
+        }
+    }
+    for (let i = 0; i < batch.length; i++) {
+        try {
+            sheet.insertRule(batch[i], sheet.cssRules.length);
+        } catch {
+            // ignore uninsertable rule
+        }
+    }
+}
+
+function activateKnownClass(cls) {
+    if (!cls || cssRuntime.knownClasses.has(cls)) return;
+    cssRuntime.knownClasses.add(cls);
+    const list = cssRuntime.waitingByClass.get(cls);
+    if (!list) return;
+    cssRuntime.waitingByClass.delete(cls);
+    let added = 0;
+    for (let i = 0; i < list.length; i++) {
+        const ent = list[i];
+        if (ent.active) continue;
+        let missing = null;
+        for (let k = 0; k < ent.req.length; k++) {
+            if (!cssRuntime.knownClasses.has(ent.req[k])) {
+                missing = ent.req[k];
+                break;
+            }
+        }
+        if (missing === null) {
+            ent.active = true;
+            cssRuntime.pendingJitRules.push(ent.text);
+            added++;
+        } else {
+            let bucket = cssRuntime.waitingByClass.get(missing);
+            if (!bucket) {
+                bucket = [];
+                cssRuntime.waitingByClass.set(missing, bucket);
+            }
+            bucket.push(ent);
+        }
+    }
+    if (added > 0 && !cssRuntime.jitFlushScheduled) {
+        cssRuntime.jitFlushScheduled = true;
+        queueMicrotask(flushJitRules);
+    }
+}
+
+function scanSubtreeClasses(node) {
+    if (!node || node.nodeType !== 1) return;
+    const attr = node.getAttribute("class");
+    if (attr) {
+        const parts = attr.trim().split(/\s+/);
+        for (let i = 0; i < parts.length; i++) {
+            if (parts[i]) activateKnownClass(parts[i]);
+        }
+    }
+    const desc = node.getElementsByTagName("*");
+    for (let i = 0; i < desc.length; i++) {
+        const da = desc[i].getAttribute("class");
+        if (da) {
+            const parts = da.trim().split(/\s+/);
+            for (let k = 0; k < parts.length; k++) {
+                if (parts[k]) activateKnownClass(parts[k]);
+            }
+        }
+    }
+}
+
+function registerParsedRule(sel, body, fontFaceRaw, directToJit) {
+    if (fontFaceRaw) {
+        const isKatex = fontFaceRaw.includes("KaTeX");
+        if (!isKatex || cssRuntime.knownClasses.has("katex")) {
+            if (directToJit) cssRuntime.pendingJitRules.push(fontFaceRaw);
+            return fontFaceRaw;
+        }
+        const ent = { text: fontFaceRaw, req: ["katex"], active: false };
+        let bucket = cssRuntime.waitingByClass.get("katex");
+        if (!bucket) { bucket = []; cssRuntime.waitingByClass.set("katex", bucket); }
+        bucket.push(ent);
+        return null;
+    }
+
+    const req = extractRequiredClasses(sel);
+    const inlinedBody = inlineStaticVars(body, cssRuntime.safeInlineMap);
+    const text = `${sel}{${inlinedBody}}`;
+    let missing = null;
+    for (let k = 0; k < req.length; k++) {
+        if (!cssRuntime.knownClasses.has(req[k])) {
+            missing = req[k];
+            break;
+        }
+    }
+    if (missing === null) {
+        if (directToJit) cssRuntime.pendingJitRules.push(text);
+        return text;
+    }
+    const ent = { text, req, active: false };
+    let bucket = cssRuntime.waitingByClass.get(missing);
+    if (!bucket) { bucket = []; cssRuntime.waitingByClass.set(missing, bucket); }
+    bucket.push(ent);
+    return null;
+}
+
+function shouldSkipConsolidateSheet(sheet) {
+    const owner = sheet.ownerNode;
+    if (!owner) return true;
+    if (owner === cssRuntime.unifiedEl || owner === cssRuntime.jitEl) return true;
+    if (owner.id === "dopame-all-icons-link") return true;
+    const href = sheet.href || "";
+    if (href.includes("dopame-bridge.css")) return true;
+    if (owner.tagName === "LINK" && isThemeMediaMismatch(owner)) return true;
+    return false;
+}
+
+function resolveRelativeCssUrls(cssText, baseHref) {
+    if (!baseHref || !cssText || !cssText.includes("url(")) return cssText;
+    return cssText.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g, (match, quote, rawUrl) => {
+        const u = rawUrl.trim();
+        if (!u || u.startsWith("data:") || u.startsWith("http:") || u.startsWith("https:") || u.startsWith("/") || u.startsWith("#") || u.startsWith("blob:")) {
+            return match;
+        }
+        try {
+            const resolved = new URL(u, baseHref);
+            const pathOut = resolved.origin === window.location.origin
+                ? resolved.pathname + resolved.search + resolved.hash
+                : resolved.href;
+            return `url("${pathOut}")`;
+        } catch {
+            return match;
+        }
+    });
+}
+
+function rebuildUnifiedStylesheets() {
+    if (!isDesktopWorkspaceReady()) return;
+    if (document.body && !document.body.classList.contains("backdrop-effects-disabled")) {
+        document.body.classList.add("backdrop-effects-disabled");
+    }
+
+    ensureStyleHosts();
+
+    // 1. 收集当前 DOM 所有类名 + 预热交互类名
+    const known = new Set(PREWARMED_CLASSES);
+    const allEls = document.getElementsByTagName("*");
+    for (let i = 0; i < allEls.length; i++) {
+        collectClassNamesFromAttr(allEls[i], known);
+    }
+
+    // 2. 收集所有源样式表的规则（即使之前被我们 disable 了，cssRules 依然完整可读）
+    const rawNormalRules = []; // { sel, body }
+    const whereRootDefs = new Map();
+    const rootDefs = new Map();
+    const nonRootDefinedVars = new Set();
+    const fontFaces = [];
+    const seenFontFaces = new Set();
+    const sourceSheets = [];
+    const varDefRe = /(--[a-zA-Z0-9_-]+)\s*:/g;
+
+    for (const sheet of Array.from(document.styleSheets)) {
+        if (shouldSkipConsolidateSheet(sheet)) continue;
+        if (sheet.disabled && !cssRuntime.absorbedSheets.has(sheet)) continue;
+        let cssRules;
+        try { cssRules = sheet.cssRules; } catch { continue; }
+        if (!cssRules || cssRules.length === 0) {
+            if (sheet.ownerNode && sheet.ownerNode.tagName === "STYLE") {
+                if (!sheet.disabled) sheet.disabled = true;
+                cssRuntime.absorbedSheets.add(sheet);
+            }
+            continue;
+        }
+        sourceSheets.push(sheet);
+        const sheetHref = sheet.href || window.location.href;
+
+        for (let i = 0; i < cssRules.length; i++) {
+            const r = cssRules[i];
+            if (r.type === 5) { // FONT_FACE
+                const txt = resolveRelativeCssUrls(r.cssText.replace(/\s+/g, " ").trim(), sheetHref);
+                if (!seenFontFaces.has(txt)) {
+                    seenFontFaces.add(txt);
+                    fontFaces.push(txt);
+                }
+                continue;
+            }
+            if (r.type === 7 || r.type === 8) continue; // skip @keyframes
+            if (r.type === 1) { // STYLE_RULE
+                const txt = r.cssText;
+                const brace = txt.indexOf("{");
+                if (brace < 0) continue;
+                let body = txt.slice(brace + 1, txt.lastIndexOf("}")).trim();
+                if (!body) continue;
+                if (body.includes("animation")) {
+                    body = body.replace(/\banimation(?:-[a-z]+)?\s*:[^;]+;?/g, "").trim();
+                    if (!body) continue;
+                }
+                body = resolveRelativeCssUrls(body, sheetHref);
+                const sels = splitCssTopLevel(r.selectorText || txt.slice(0, brace), ",")
+                    .filter((s) => s !== ":host" && !s.startsWith(":host("));
+                if (sels.length === 0) continue;
+
+                const rootOnlySels = sels.filter((s) => s === ":root" || s === ":where(:root)");
+                const nonRootSels = sels.filter((s) => s !== ":root" && s !== ":where(:root)");
+
+                if (rootOnlySels.length > 0) {
+                    const target = rootOnlySels.includes(":root") ? rootDefs : whereRootDefs;
+                    const decls = splitCssTopLevel(body, ";");
+                    for (let d = 0; d < decls.length; d++) {
+                        const col = decls[d].indexOf(":");
+                        if (col < 0) continue;
+                        const k = decls[d].slice(0, col).trim();
+                        const v = decls[d].slice(col + 1).trim();
+                        if (k && v !== "") target.set(k, v);
+                    }
+                }
+                if (nonRootSels.length === 0) continue;
+
+                // 记录非 :root 规则里覆盖过的自定义属性，避免错误内联
+                if (body.includes("--")) {
+                    varDefRe.lastIndex = 0;
+                    let m;
+                    while ((m = varDefRe.exec(body)) !== null) {
+                        nonRootDefinedVars.add(m[1]);
+                    }
+                }
+                for (let s = 0; s < nonRootSels.length; s++) {
+                    rawNormalRules.push({ sel: nonRootSels[s], body });
+                }
+            }
+        }
+    }
+
+    if (sourceSheets.length === 0) return;
+
+    // 3. 合并 :root 变量并构建当前主题的安全静态内联表
+    const allRootVars = new Map([...whereRootDefs, ...rootDefs]);
+    const safeMap = new Map();
+    for (const [k, v] of allRootVars) {
+        if (!k.startsWith("--")) continue;
+        if (nonRootDefinedVars.has(k) || shouldKeepRootVarDynamic(k)) continue;
+        if (v.includes("!important") || v.trim() === "" || v.includes(`var(${k}`)) continue;
+        safeMap.set(k, v);
+    }
+    // 传递展开静态变量自身引用
+    for (let pass = 0; pass < 5; pass++) {
+        let changed = false;
+        for (const [k, v] of safeMap) {
+            const nv = inlineStaticVars(v, safeMap, 1);
+            if (nv !== v) {
+                safeMap.set(k, nv);
+                changed = true;
+            }
+        }
+        if (!changed) break;
+    }
+    for (const [k, v] of Array.from(safeMap.entries())) {
+        if (v.includes(`var(${k}`)) safeMap.delete(k);
+    }
+
+    // 4. 重置运行期状态并分拣活跃规则 / 延迟规则
+    cssRuntime.knownClasses = known;
+    cssRuntime.waitingByClass = new Map();
+    cssRuntime.safeInlineMap = safeMap;
+    cssRuntime.prunedRootVars = new Map();
+    cssRuntime.pendingJitRules = [];
+
+    const activeRules = [];
+    for (let i = 0; i < fontFaces.length; i++) {
+        const res = registerParsedRule("", "", fontFaces[i], false);
+        if (res) activeRules.push(res);
+    }
+    const seenActive = new Map();
+    const activeNormal = [];
+    for (let i = 0; i < rawNormalRules.length; i++) {
+        const item = rawNormalRules[i];
+        const res = registerParsedRule(item.sel, item.body, null, false);
+        if (res) {
+            seenActive.set(res, activeNormal.length);
+            activeNormal.push(res);
+        }
+    }
+    // 对活跃规则做精确去重（保留最后一次出现以保证层叠顺序）
+    for (let i = 0; i < activeNormal.length; i++) {
+        if (seenActive.get(activeNormal[i]) === i) {
+            activeRules.push(activeNormal[i]);
+        }
+    }
+
+    // 5. 剪裁未在当前活跃规则引用的 :root 动态变量（保留按需回填表）
+    const remainingRoot = new Map();
+    for (const [k, v] of allRootVars) {
+        if (k.startsWith("--") && safeMap.has(k)) continue;
+        remainingRoot.set(k, inlineStaticVars(v, safeMap));
+    }
+    const usedVars = new Set();
+    const varUseRe = /var\(\s*(--[a-zA-Z0-9_-]+)/g;
+    const queue = [];
+    const markRefs = (txt) => {
+        if (!txt || !txt.includes("var(")) return;
+        varUseRe.lastIndex = 0;
+        let m;
+        while ((m = varUseRe.exec(txt)) !== null) {
+            if (!usedVars.has(m[1])) {
+                usedVars.add(m[1]);
+                queue.push(m[1]);
+            }
+        }
+    };
+    for (let i = 0; i < activeRules.length; i++) markRefs(activeRules[i]);
+    for (const k of remainingRoot.keys()) {
+        if (shouldKeepRootVarDynamic(k) && !usedVars.has(k)) {
+            usedVars.add(k);
+            queue.push(k);
+        }
+    }
+    while (queue.length > 0) {
+        const k = queue.pop();
+        const val = remainingRoot.get(k);
+        if (val) markRefs(val);
+    }
+
+    const rootDecls = [];
+    for (const [k, v] of remainingRoot) {
+        if (!k.startsWith("--") || usedVars.has(k)) {
+            rootDecls.push(`${k}:${v}`);
+        } else {
+            cssRuntime.prunedRootVars.set(k, v);
+        }
+    }
+
+    const unifiedOutput = [];
+    if (rootDecls.length > 0) unifiedOutput.push(`:root{${rootDecls.join(";")}}`);
+    for (let i = 0; i < activeRules.length; i++) unifiedOutput.push(activeRules[i]);
+
+    cssRuntime.unifiedEl.textContent = unifiedOutput.join("\n");
+    cssRuntime.jitEl.textContent = "";
+
+    for (let i = 0; i < sourceSheets.length; i++) {
+        sourceSheets[i].disabled = true;
+        cssRuntime.absorbedSheets.add(sourceSheets[i]);
+    }
+
+    // 同步 media 不匹配的主题表
+    for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+        if (isThemeMediaMismatch(link)) {
+            if (!link.disabled) link.disabled = true;
+        }
+    }
+
+    cssRuntime.initialized = true;
+    ensureDomClassObserver();
+}
+
+function absorbLateSheet(sheet) {
+    if (!cssRuntime.initialized || !sheet || cssRuntime.absorbedSheets.has(sheet)) return;
+    if (shouldSkipConsolidateSheet(sheet)) return;
+    let cssRules;
+    try { cssRules = sheet.cssRules; } catch { return; }
+    if (!cssRules || cssRules.length === 0) {
+        if (sheet.ownerNode && sheet.ownerNode.tagName === "STYLE") {
+            cssRuntime.absorbedSheets.add(sheet);
+            sheet.disabled = true;
+        }
+        return;
+    }
+    cssRuntime.absorbedSheets.add(sheet);
+    let added = 0;
+    const sheetHref = sheet.href || window.location.href;
+    for (let i = 0; i < cssRules.length; i++) {
+        const r = cssRules[i];
+        if (r.type === 7 || r.type === 8) continue;
+        if (r.type === 5) {
+            const ff = resolveRelativeCssUrls(r.cssText.replace(/\s+/g, " ").trim(), sheetHref);
+            if (registerParsedRule("", "", ff, true)) added++;
+        } else if (r.type === 1) {
+            const txt = r.cssText;
+            const brace = txt.indexOf("{");
+            if (brace < 0) continue;
+            let body = txt.slice(brace + 1, txt.lastIndexOf("}")).trim();
+            if (!body) continue;
+            if (body.includes("animation")) {
+                body = body.replace(/\banimation(?:-[a-z]+)?\s*:[^;]+;?/g, "").trim();
+                if (!body) continue;
+            }
+            body = resolveRelativeCssUrls(body, sheetHref);
+            const sels = splitCssTopLevel(r.selectorText || txt.slice(0, brace), ",")
+                .filter((s) => s !== ":host" && !s.startsWith(":host("));
+            for (let s = 0; s < sels.length; s++) {
+                if (registerParsedRule(sels[s], body, null, true)) added++;
+            }
+        }
+    }
+    sheet.disabled = true;
+    if (added > 0 && !cssRuntime.jitFlushScheduled) {
+        cssRuntime.jitFlushScheduled = true;
+        queueMicrotask(flushJitRules);
+    }
+}
+
+function ensureDomClassObserver() {
+    if (cssRuntime.domObserver || !document.body) return;
+    cssRuntime.domObserver = new MutationObserver((muts) => {
+        for (let i = 0; i < muts.length; i++) {
+            const m = muts[i];
+            if (m.type === "attributes") {
+                const attr = m.target && m.target.getAttribute ? m.target.getAttribute("class") : null;
+                if (attr) {
+                    const parts = attr.trim().split(/\s+/);
+                    for (let k = 0; k < parts.length; k++) {
+                        if (parts[k]) activateKnownClass(parts[k]);
+                    }
+                }
+            } else if (m.addedNodes && m.addedNodes.length) {
+                for (let j = 0; j < m.addedNodes.length; j++) {
+                    scanSubtreeClasses(m.addedNodes[j]);
+                }
+            }
+        }
+    });
+    cssRuntime.domObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class"]
+    });
+}
+
+function scheduleStylesheetRebuild(delayMs = 80) {
+    clearTimeout(cssRuntime.rebuildTimer);
+    cssRuntime.rebuildTimer = setTimeout(() => {
+        cssRuntime.rebuildTimer = null;
+        rebuildUnifiedStylesheets();
+    }, delayMs);
+}
+
+function maintainStylesheets() {
+    if (document.body && !document.body.classList.contains("backdrop-effects-disabled")) {
+        document.body.classList.add("backdrop-effects-disabled");
+    }
+    if (!isDesktopWorkspaceReady()) {
+        for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+            if (isThemeMediaMismatch(link) && !link.disabled) link.disabled = true;
+        }
+        return;
+    }
+    if (!cssRuntime.initialized) {
+        rebuildUnifiedStylesheets();
+        return;
+    }
+    for (const sheet of Array.from(document.styleSheets)) {
+        if (!cssRuntime.absorbedSheets.has(sheet) && !shouldSkipConsolidateSheet(sheet)) {
+            absorbLateSheet(sheet);
+        }
+    }
+}
+
+function syncIconPickerStylesheet() {
+    const pickerOpen = Boolean(document.querySelector(".icon-picker-balloon"));
+    let allLink = document.getElementById("dopame-all-icons-link");
+    if (pickerOpen && !allLink) {
+        allLink = document.createElement("link");
+        allLink.id = "dopame-all-icons-link";
+        allLink.rel = "stylesheet";
+        allLink.href = "/api/icon-packs.css?all=1";
+        document.head.appendChild(allLink);
+    } else if (!pickerOpen && allLink) {
+        allLink.remove();
+    }
+}
+
 function init() {
+    installHiddenForceGraphGate();
     installPostFormBridge();
     registerAcdeActions();
     maintainStylesheets();
     if (window.matchMedia) {
         try {
             const mq = window.matchMedia("(prefers-color-scheme: dark)");
-            if (mq.addEventListener) mq.addEventListener("change", maintainStylesheets);
+            if (mq.addEventListener) mq.addEventListener("change", () => scheduleStylesheetRebuild(60));
         } catch {
             // ignore
         }
     }
-    const headObserver = new MutationObserver(() => {
-        setTimeout(maintainStylesheets, 50);
+    const isThemeLink = (el) => {
+        if (!el || el.nodeType !== 1 || el.tagName !== "LINK") return false;
+        if ((el.rel || el.getAttribute("rel") || "").toLowerCase() !== "stylesheet") return false;
+        const href = el.getAttribute("href") || el.href || "";
+        return el.hasAttribute("data-theme-stylesheet") || el.hasAttribute("data-theme-base") || href.includes("theme-") || href.includes("/api/notes/download/");
+    };
+    const headObserver = new MutationObserver((muts) => {
+        let sawTheme = false;
+        let sawOther = false;
+        for (let i = 0; i < muts.length; i++) {
+            const m = muts[i];
+            if (m.type === "attributes") {
+                if (isThemeLink(m.target)) sawTheme = true;
+                continue;
+            }
+            const removed = m.removedNodes;
+            for (let j = 0; j < removed.length; j++) {
+                if (isThemeLink(removed[j])) sawTheme = true;
+            }
+            const added = m.addedNodes;
+            for (let j = 0; j < added.length; j++) {
+                const n = added[j];
+                if (!n || n.nodeType !== 1) continue;
+                if (n === cssRuntime.unifiedEl || n === cssRuntime.jitEl || n.id === "dopame-all-icons-link") continue;
+                if (n.tagName === "LINK" && (n.rel || "").toLowerCase() === "stylesheet") {
+                    const href = n.getAttribute("href") || n.href || "";
+                    if (href.includes("dopame-bridge.css")) continue;
+                    const theme = isThemeLink(n);
+                    if (theme) sawTheme = true;
+                    else sawOther = true;
+                    n.addEventListener("load", () => {
+                        if (theme) scheduleStylesheetRebuild(60);
+                        else if (n.sheet) absorbLateSheet(n.sheet);
+                    }, { once: true });
+                } else if (n.tagName === "STYLE") {
+                    sawOther = true;
+                }
+            }
+        }
+        if (sawTheme) {
+            scheduleStylesheetRebuild(100);
+        } else if (sawOther) {
+            setTimeout(maintainStylesheets, 60);
+        }
     });
     if (document.head) {
-        headObserver.observe(document.head, { childList: true });
+        headObserver.observe(document.head, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["media", "href"]
+        });
     }
     mountDock();
     applySemanticLabels();
@@ -931,13 +1760,16 @@ function init() {
         labelTimer = setTimeout(() => {
             labelTimer = null;
             mountDock();
-            maintainStylesheets();
+            syncIconPickerStylesheet();
             applySemanticLabels();
-        }, 600);
+            if (!cssRuntime.initialized && isDesktopWorkspaceReady()) {
+                rebuildUnifiedStylesheets();
+            }
+        }, 250);
     });
     observer.observe(document.body || document.documentElement, { childList: true });
-    setTimeout(() => { mountDock(); maintainStylesheets(); }, 800);
-    setInterval(() => { mountDock(); }, 1500);
+    setTimeout(() => { mountDock(); maintainStylesheets(); }, 400);
+    setTimeout(() => { mountDock(); maintainStylesheets(); }, 1500);
 }
 
 if (document.readyState === "loading") {

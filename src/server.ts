@@ -734,6 +734,45 @@ const origCreateServer = http.createServer.bind(http);
 
         // 登录/初始化页注入打包样式与桥接脚本
         const pathname = urlStr.split("?")[0];
+        if (req.method === "GET" && pathname === "/api/icon-packs.css") {
+            const includeAll = urlStr.includes("all=1");
+            const origWriteHead = res.writeHead.bind(res);
+            const origWrite = res.write.bind(res);
+            const origEnd = res.end.bind(res);
+            let capturedStatus = 200;
+            const chunks: Buffer[] = [];
+            (res as any).writeHead = function (statusCode: number, statusMessageOrHeaders?: any, maybeHeaders?: any) {
+                capturedStatus = statusCode;
+                const hdrs = typeof statusMessageOrHeaders === "object" ? statusMessageOrHeaders : maybeHeaders;
+                if (hdrs) {
+                    for (const [k, v] of Object.entries(hdrs)) {
+                        res.setHeader(k, v as any);
+                    }
+                }
+                return res;
+            };
+            (res as any).write = function (chunk: any, encoding?: any, cb?: any) {
+                if (chunk) {
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === "string" ? encoding as BufferEncoding : "utf8"));
+                }
+                if (typeof encoding === "function") encoding();
+                else if (typeof cb === "function") cb();
+                return true;
+            };
+            (res as any).end = function (chunk?: any, encoding?: any, cb?: any) {
+                if (chunk && typeof chunk !== "function") {
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === "string" ? encoding as BufferEncoding : "utf8"));
+                }
+                const raw = Buffer.concat(chunks).toString("utf8");
+                const optimized = capturedStatus === 200 ? optimizeIconPacksCss(raw, includeAll) : raw;
+                const outBuf = Buffer.from(optimized, "utf8");
+                res.removeHeader("content-length");
+                res.setHeader("content-length", String(outBuf.length));
+                origWriteHead(capturedStatus, res.getHeaders() as any);
+                return origEnd(outBuf, typeof chunk === "function" ? chunk : (typeof encoding === "function" ? encoding : cb));
+            };
+        }
+
         if (req.method === "GET" && (pathname === "/login" || pathname === "/setup" || pathname === "/set-password")) {
             const BRIDGE_INJECT = `<link rel="stylesheet" href="/trilium-bundle.css"><link rel="stylesheet" href="/dopame-bridge.css"><script type="module" src="/dopame-bridge.js"></script>`;
             const origWriteHead = res.writeHead.bind(res);
@@ -800,6 +839,73 @@ const origCreateServer = http.createServer.bind(http);
     }
     return origCreateServer(wrappedListener);
 };
+
+const USED_UI_ICONS: Set<string> = (() => {
+    try {
+        const raw = fs.readFileSync(path.join(TRILIUM_DIST_DIR, "used-icons.json"), "utf8");
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.map(String));
+    } catch {
+        // fallback to full icon pack
+    }
+    return new Set();
+})();
+
+function getDbUsedIcons(): Set<string> {
+    const out = new Set<string>();
+    const db = openReadonlyDb();
+    if (!db) return out;
+    try {
+        const rows = db.query("SELECT DISTINCT value FROM attributes WHERE name = 'iconClass' AND isDeleted = 0").all() as Array<{ value?: string }>;
+        for (const r of rows) {
+            if (!r.value) continue;
+            for (const m of String(r.value).matchAll(/\b(?:bx|bxs|bxl|tn-brand)-[a-z0-9-]+/g)) {
+                out.add(m[0]);
+            }
+        }
+    } catch {
+        // ignore
+    } finally {
+        db.close();
+    }
+    return out;
+}
+
+let cachedIconCssAll: { key: string; body: string } | null = null;
+let cachedIconCssFiltered: { key: string; body: string; ts: number } | null = null;
+
+function optimizeIconPacksCss(css: string, includeAll: boolean): string {
+    const cacheKey = `${css.length}:${css.slice(0, 64)}`;
+    if (includeAll) {
+        if (cachedIconCssAll && cachedIconCssAll.key === cacheKey) return cachedIconCssAll.body;
+    } else if (cachedIconCssFiltered && cachedIconCssFiltered.key === cacheKey && Date.now() - cachedIconCssFiltered.ts < 30000) {
+        return cachedIconCssFiltered.body;
+    }
+
+    const allowed = includeAll || USED_UI_ICONS.size === 0 ? null : new Set([...USED_UI_ICONS, ...getDbUsedIcons()]);
+    const lines = css.split("\n");
+    const out: string[] = [];
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const m = line.match(/^\.(bx|tn-brand)\.((?:bx|bxs|bxl|tn-brand)-[a-z0-9-]+)(::?before\b.*)$/);
+        if (m) {
+            const [, base, icon, rest] = m;
+            if (allowed && !allowed.has(icon)) continue;
+            // Put specific icon class first so libacde indexes into 1-entry hash buckets instead of a 1898-entry .bx bucket
+            out.push(`.${icon}.${base}${rest}`);
+        } else {
+            out.push(rawLine);
+        }
+    }
+    const body = out.join("\n") + "\n";
+    if (includeAll) {
+        cachedIconCssAll = { key: cacheKey, body };
+    } else {
+        cachedIconCssFiltered = { key: cacheKey, body, ts: Date.now() };
+    }
+    return body;
+}
 
 // Boot Trilium server
 const mainEntry = pathToFileURL(path.join(TRILIUM_DIST_DIR, "main.mjs")).href;

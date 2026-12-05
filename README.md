@@ -19,7 +19,7 @@
   - 新增 `/api/dopame/*` 接口用于统计、Markdown 导出、自定义模板存取、笔记信息和全文检索。
 - **前端加载与样式优化**（`index.html`、`public/trilium-bundle.css`、`public/assets/v0.108.0/*`、`public/dopame-bridge.js`、`public/dopame-bridge.css`）
   - `index.html` 直接加载上游构建产物，补了 `history.pushState/replaceState` 的 `DataCloneError` 兜底和 `/bootstrap` 冷启动重试。
-  - 将桌面端核心 CSS 静态打包为单一 `public/trilium-bundle.css`（并同步清洗各主题及按需样式文件），展平 `@media`/`@supports` 并移除 `libacde` 下导致全页重算卡顿的 `:nth-child(... of ...)`、`:has()`、`container-type`、`backdrop-filter` 和动画规则；同时保持全部组件样式完整（不按首屏 DOM 裁剪），并由 `dopame-bridge.js` 禁用非当前配色主题表与重复内联 `<style>`。改完后全页刷新约 1.5s，日历、Note Map、Jump to、Recent changes、Options 等原版浮层与弹窗均正常渲染且响应在 20~65 ms 左右。
+  - 将桌面端核心 CSS 静态合并为 `public/trilium-bundle.css`（展平 `@media`/`@supports`、移除 `:has()` / `container-type` / `backdrop-filter` / 动画、构建期展开 831 个静态 `:root` 自定义属性并按类名出现频次重排复合选择器），`index.html` 短路 128 个已合并的空 CSS stub 请求；`src/server.ts` 按当前库内使用到的图标裁剪 `/api/icon-packs.css`（打开图标选择器时按需加载全量 `?all=1`）；`dopame-bridge.js` 在工作区就绪后把当前激活样式表合并为单表并在运行期内联静态主题变量、按需无上限增量激活未见组件样式（切换深浅主题时自动重建），同时对隐藏态 `force-graph` 的 `requestAnimationFrame` 做降频门控，避免空闲 CPU 空转。
   - 同一脚本内顺便做了 `/logout` CSRF 头补发、核心控件的 `aria-label` 补全和 `acde:actions` 注册。
 
 ## 服务
