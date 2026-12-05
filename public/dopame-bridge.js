@@ -1,12 +1,3 @@
-// Dopame OS Bridge for Trilium Notes
-// 1. Registers Supervisor AI actions via acde:actions
-// 2. Enhances ARIA semantics for Supervisor AI UI operation
-// 3. Provides 4 productivity enhancements:
-//    - Vault Analytics Dashboard
-//    - Smart Note Templates (built-in + persistent custom templates)
-//    - Quick Capture Inbox (Ctrl+Shift+K)
-//    - One-Click Markdown Export (with YAML Frontmatter) & Live Note Insights
-
 let csrfTokenCache = null;
 
 async function getCsrfToken(forceRefresh = false) {
@@ -197,7 +188,7 @@ async function quickCaptureEntry({ text, tag = "" }) {
     if (!inbox) {
         const created = await createTriliumNote({
             title: "Quick Capture Inbox",
-            content: `<h2>快速剪藏收件箱</h2>${entryHtml}`,
+            content: `<h2>快速收件箱</h2>${entryHtml}`,
             parentNoteId: "root",
             type: "text",
             tags: ["inbox", "quick-capture"]
@@ -213,16 +204,12 @@ async function quickCaptureEntry({ text, tag = "" }) {
     return { noteId: inbox.noteId, createdInbox: false, timestamp: formatNow() };
 }
 
-// ============================================================
-// 1. Supervisor AI Actions Registration (acde:actions)
-// ============================================================
 async function registerAcdeActions() {
     let actionsApi = null;
     try {
         const mod = await import("acde:actions");
         actionsApi = mod.actions || mod.default;
     } catch {
-        // Running outside acde runtime (e.g., plain browser debug)
         return;
     }
     if (!actionsApi || typeof actionsApi.handle !== "function") return;
@@ -353,9 +340,6 @@ async function registerAcdeActions() {
     });
 }
 
-// ============================================================
-// 2. ARIA Semantic Enhancements for Supervisor AI
-// ============================================================
 function applySemanticLabels() {
     const mappings = [
         [".note-title", "Note Title"],
@@ -373,9 +357,6 @@ function applySemanticLabels() {
     }
 }
 
-// ============================================================
-// 3. 4 New Features UI (Modal + Floating Dock)
-// ============================================================
 function ensureModal() {
     let backdrop = document.getElementById("dopame-modal-backdrop");
     if (!backdrop) {
@@ -387,7 +368,7 @@ function ensureModal() {
             <div class="dopame-modal">
                 <div class="dopame-modal-header">
                     <h3 class="dopame-modal-title" id="dopame-modal-title"></h3>
-                    <button type="button" class="dopame-modal-close" id="dopame-modal-close" aria-label="关闭弹窗">关闭 ✕</button>
+                    <button type="button" class="dopame-modal-close" id="dopame-modal-close" aria-label="关闭弹窗">关闭</button>
                 </div>
                 <div class="dopame-modal-body" id="dopame-modal-body"></div>
             </div>
@@ -424,18 +405,17 @@ function closeModal() {
     if (backdrop) backdrop.classList.remove("open");
 }
 
-// Feature 1: Vault Analytics Dashboard
 async function openAnalyticsModal() {
-    const sid = openModal("知识库统计与健康仪表盘", "<p>正在分析知识库数据...</p>");
+    const sid = openModal("笔记库统计", "<p>加载中...</p>");
     try {
         const resp = await fetch("/api/dopame/analytics", { cache: "no-store" });
         const data = await resp.json();
         if (sid !== modalSessionId) return;
         if (!data.initialized) {
-            openModal("知识库统计与健康仪表盘", "<p>请先完成初始化并登录知识库。</p>");
+            openModal("笔记库统计", "<p>请先完成初始化并登录。</p>");
             return;
         }
-        openModal("知识库统计与健康仪表盘", (container) => {
+        openModal("笔记库统计", (container) => {
             const tagsHtml = (data.topTags || []).length
                 ? data.topTags.map((t) => `<span class="dopame-tag">#${escapeHtml(t.name)} (${t.cnt})</span>`).join("")
                 : `<span style="color:#9ca3af">暂无标签</span>`;
@@ -443,15 +423,15 @@ async function openAnalyticsModal() {
             container.innerHTML = `
                 <div class="dopame-stats-grid">
                     <div class="dopame-stat-card"><div class="dopame-stat-value">${data.totalNotes}</div><div class="dopame-stat-label">笔记总数</div></div>
-                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.totalWords}</div><div class="dopame-stat-label">总字数 (估算)</div></div>
-                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.revisionCount}</div><div class="dopame-stat-label">历史修订版本</div></div>
-                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.attachmentCount}</div><div class="dopame-stat-label">图片与附件</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.totalWords}</div><div class="dopame-stat-label">字数统计</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.revisionCount}</div><div class="dopame-stat-label">修订版本</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${data.attachmentCount}</div><div class="dopame-stat-label">附件数</div></div>
                 </div>
-                <div class="dopame-section-title">热门标签分布</div>
+                <div class="dopame-section-title">常用标签</div>
                 <div class="dopame-tag-list">${tagsHtml}</div>
-                <div class="dopame-section-title">最近更新笔记</div>
+                <div class="dopame-section-title">最近更新</div>
                 <ul class="dopame-list" id="dopame-recent-list"></ul>
-                <div class="dopame-section-title">空白待完善笔记 (${(data.emptyNotes || []).length})</div>
+                <div class="dopame-section-title">空白笔记 (${(data.emptyNotes || []).length})</div>
                 <ul class="dopame-list" id="dopame-empty-list"></ul>
             `;
 
@@ -477,7 +457,7 @@ async function openAnalyticsModal() {
 
             const emptyList = container.querySelector("#dopame-empty-list");
             if (!(data.emptyNotes || []).length) {
-                emptyList.innerHTML = `<li class="dopame-list-item" style="color:#9ca3af">太棒了，当前没有空白文本笔记。</li>`;
+                emptyList.innerHTML = `<li class="dopame-list-item" style="color:#9ca3af">暂无空白文本笔记</li>`;
             } else {
                 for (const n of data.emptyNotes) {
                     const li = document.createElement("li");
@@ -497,14 +477,13 @@ async function openAnalyticsModal() {
         });
     } catch (err) {
         if (sid === modalSessionId) {
-            openModal("知识库统计与健康仪表盘", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+            openModal("笔记库统计", `<p>加载失败：${escapeHtml(err.message)}</p>`);
         }
     }
 }
 
-// Feature 2: Smart Note Templates Center
 async function openTemplatesModal() {
-    const sid = openModal("智能笔记模板中心", "<p>正在加载模板...</p>");
+    const sid = openModal("笔记模板", "<p>加载中...</p>");
     try {
         const resp = await fetch("/api/dopame/templates", { cache: "no-store" });
         const data = await resp.json();
@@ -512,17 +491,17 @@ async function openTemplatesModal() {
         const templates = data.templates || [];
         const activeParent = getActiveNoteIdFromHash();
 
-        openModal("智能笔记模板中心", (container) => {
+        openModal("笔记模板", (container) => {
             container.innerHTML = `
-                <label style="display:block;margin-bottom:4px;color:#c7d2fe;">新笔记标题（留空将使用模板默认名称 + 日期）</label>
-                <input type="text" id="dopame-tpl-title" class="dopame-input" placeholder="例如：2026-12-05 产品评审会议" aria-label="新笔记标题" />
-                <div style="margin-bottom:10px;font-size:12px;color:#9ca3af;">将创建在当前节点下（<code>${escapeHtml(activeParent)}</code>）</div>
+                <label style="display:block;margin-bottom:4px;color:#c7d2fe;">新笔记标题</label>
+                <input type="text" id="dopame-tpl-title" class="dopame-input" placeholder="留空则使用模板名 + 日期" aria-label="新笔记标题" />
+                <div style="margin-bottom:10px;font-size:12px;color:#9ca3af;">父节点：<code>${escapeHtml(activeParent)}</code></div>
                 <div id="dopame-tpl-list"></div>
                 <hr style="border:none;border-top:1px solid rgba(255,255,255,0.1);margin:14px 0;" />
-                <div class="dopame-section-title">保存自定义模板（持久化至应用数据目录）</div>
-                <input type="text" id="dopame-custom-tpl-name" class="dopame-input" placeholder="自定义模板名称，例如：周会记录" aria-label="自定义模板名称" />
-                <textarea id="dopame-custom-tpl-content" class="dopame-textarea" placeholder="支持 HTML 或纯文本，可使用 {{date}} 与 {{title}} 占位符" aria-label="自定义模板正文"></textarea>
-                <button type="button" id="dopame-save-tpl-btn" class="dopame-btn">保存为自定义模板</button>
+                <div class="dopame-section-title">新建自定义模板</div>
+                <input type="text" id="dopame-custom-tpl-name" class="dopame-input" placeholder="模板名称，例如：周会记录" aria-label="自定义模板名称" />
+                <textarea id="dopame-custom-tpl-content" class="dopame-textarea" placeholder="支持 HTML 或纯文本，可使用 {{date}} 和 {{title}}" aria-label="自定义模板正文"></textarea>
+                <button type="button" id="dopame-save-tpl-btn" class="dopame-btn">保存模板</button>
             `;
 
             const listEl = container.querySelector("#dopame-tpl-list");
@@ -541,7 +520,7 @@ async function openTemplatesModal() {
                 const useBtn = document.createElement("button");
                 useBtn.type = "button";
                 useBtn.className = "dopame-btn";
-                useBtn.textContent = "一键创建";
+                useBtn.textContent = "新建笔记";
                 useBtn.addEventListener("click", async () => {
                     const customTitle = container.querySelector("#dopame-tpl-title").value.trim();
                     const finalTitle = customTitle || `${tpl.name.split(" ")[0]} - ${formatToday()}`;
@@ -553,13 +532,13 @@ async function openTemplatesModal() {
                             parentNoteId: activeParent || "root",
                             templateId: tpl.id
                         });
-                        showToast(`已创建模板笔记：${created.title}`);
+                        showToast(`已创建：${created.title}`);
                         closeModal();
                         if (created.noteId) navigateToNote(created.noteId);
                     } catch (err) {
                         showToast(`创建失败：${err.message}`);
                         useBtn.disabled = false;
-                        useBtn.textContent = "一键创建";
+                        useBtn.textContent = "新建笔记";
                     }
                 });
                 actionsBox.appendChild(useBtn);
@@ -571,7 +550,7 @@ async function openTemplatesModal() {
                     delBtn.textContent = "删除";
                     delBtn.addEventListener("click", async () => {
                         await fetch(`/api/dopame/templates?id=${encodeURIComponent(tpl.id)}`, { method: "DELETE" });
-                        showToast("已删除自定义模板");
+                        showToast("已删除模板");
                         openTemplatesModal();
                     });
                     actionsBox.appendChild(delBtn);
@@ -585,7 +564,7 @@ async function openTemplatesModal() {
                 const name = container.querySelector("#dopame-custom-tpl-name").value.trim();
                 const content = container.querySelector("#dopame-custom-tpl-content").value.trim();
                 if (!name || !content) {
-                    showToast("请填写自定义模板名称和内容");
+                    showToast("请填写模板名称和内容");
                     return;
                 }
                 const r = await fetch("/api/dopame/templates", {
@@ -594,27 +573,26 @@ async function openTemplatesModal() {
                     body: JSON.stringify({ name, content })
                 });
                 if (r.ok) {
-                    showToast(`已保存自定义模板：${name}`);
+                    showToast(`已保存模板：${name}`);
                     openTemplatesModal();
                 } else {
-                    showToast("保存模板失败");
+                    showToast("保存失败");
                 }
             });
         });
     } catch (err) {
         if (sid === modalSessionId) {
-            openModal("智能笔记模板中心", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+            openModal("笔记模板", `<p>加载失败：${escapeHtml(err.message)}</p>`);
         }
     }
 }
 
-// Feature 3: Quick Capture Inbox
 function openQuickCaptureModal() {
-    openModal("快速剪藏收件箱 (Quick Capture)", (container) => {
+    openModal("快速收件箱", (container) => {
         container.innerHTML = `
-            <p style="margin-top:0;color:#9ca3af;">无需离开当前笔记，快速将灵感/摘录带时间戳追加到 <code>Quick Capture Inbox</code>（快捷键 <code>Ctrl+Shift+K</code>）。</p>
-            <textarea id="dopame-qc-text" class="dopame-textarea" placeholder="输入想法、摘录或待办事项..." aria-label="快速剪藏内容"></textarea>
-            <input type="text" id="dopame-qc-tag" class="dopame-input" placeholder="可选标签（例如：idea、todo）" aria-label="快速剪藏标签" />
+            <p style="margin-top:0;color:#9ca3af;">内容会附带时间追加到 <code>Quick Capture Inbox</code>（快捷键 <code>Ctrl+Shift+K</code>）。</p>
+            <textarea id="dopame-qc-text" class="dopame-textarea" placeholder="输入备忘、摘录或待办..." aria-label="快速记录内容"></textarea>
+            <input type="text" id="dopame-qc-tag" class="dopame-input" placeholder="可选标签（如 idea、todo）" aria-label="快速记录标签" />
             <div style="display:flex;gap:8px;justify-content:flex-end;">
                 <button type="button" id="dopame-qc-submit" class="dopame-btn">写入收件箱</button>
             </div>
@@ -626,7 +604,7 @@ function openQuickCaptureModal() {
             const text = textarea.value.trim();
             const tag = container.querySelector("#dopame-qc-tag").value.trim();
             if (!text) {
-                showToast("请输入要剪藏的内容");
+                showToast("请输入内容");
                 return;
             }
             const btn = container.querySelector("#dopame-qc-submit");
@@ -645,10 +623,9 @@ function openQuickCaptureModal() {
     });
 }
 
-// Feature 4: One-Click Markdown Export & Active Note Insights
 async function openExportInsightsModal() {
     const noteId = getActiveNoteIdFromHash();
-    const sid = openModal("笔记洞察与 Markdown 导出", "<p>正在读取当前笔记洞察与 Markdown...</p>");
+    const sid = openModal("笔记信息与导出", "<p>加载中...</p>");
     try {
         const [insResp, expResp] = await Promise.all([
             fetch(`/api/dopame/note-insights?noteId=${encodeURIComponent(noteId)}`, { cache: "no-store" }),
@@ -659,30 +636,30 @@ async function openExportInsightsModal() {
         if (sid !== modalSessionId) return;
 
         if (!ins.ok) {
-            openModal("笔记洞察与 Markdown 导出", `<p>无法读取当前笔记：${escapeHtml(ins.error || "未知错误")}</p>`);
+            openModal("笔记信息与导出", `<p>无法读取当前笔记：${escapeHtml(ins.error || "未知错误")}</p>`);
             return;
         }
 
-        openModal(`笔记洞察与导出 · ${ins.title || noteId}`, (container) => {
+        openModal(`笔记导出 · ${ins.title || noteId}`, (container) => {
             const tagsHtml = (ins.tags || []).length
                 ? ins.tags.map((t) => `<span class="dopame-tag">#${escapeHtml(t.name)}${t.value ? "=" + escapeHtml(t.value) : ""}</span>`).join("")
                 : `<span style="color:#9ca3af">无标签</span>`;
             const backlinksHtml = (ins.backlinks || []).length
-                ? ins.backlinks.map((b) => `<button type="button" class="dopame-tag dopame-backlink-jump" data-id="${escapeHtml(b.noteId)}" style="cursor:pointer;">↗ ${escapeHtml(b.title)}</button>`).join("")
-                : `<span style="color:#9ca3af">暂无反向引用</span>`;
+                ? ins.backlinks.map((b) => `<button type="button" class="dopame-tag dopame-backlink-jump" data-id="${escapeHtml(b.noteId)}" style="cursor:pointer;">${escapeHtml(b.title)}</button>`).join("")
+                : `<span style="color:#9ca3af">无反向引用</span>`;
 
             container.innerHTML = `
                 <div class="dopame-stats-grid">
                     <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.wordCount}</div><div class="dopame-stat-label">本篇字数</div></div>
-                    <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.readingMinutes} min</div><div class="dopame-stat-label">预计阅读</div></div>
-                    <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.revisionCount}</div><div class="dopame-stat-label">修订历史数</div></div>
-                    <div class="dopame-stat-card"><div class="dopame-stat-value">${(ins.children || []).length}</div><div class="dopame-stat-label">子笔记数</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.readingMinutes} min</div><div class="dopame-stat-label">阅读时间</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${ins.revisionCount}</div><div class="dopame-stat-label">修订历史</div></div>
+                    <div class="dopame-stat-card"><div class="dopame-stat-value">${(ins.children || []).length}</div><div class="dopame-stat-label">子笔记</div></div>
                 </div>
                 <div class="dopame-section-title">标签</div>
                 <div class="dopame-tag-list">${tagsHtml}</div>
-                <div class="dopame-section-title">反向链接 (Backlinks)</div>
+                <div class="dopame-section-title">反向链接</div>
                 <div class="dopame-tag-list">${backlinksHtml}</div>
-                <div class="dopame-section-title">Markdown 导出预览（含 YAML Frontmatter，共 ${exp.noteCount || 1} 篇）</div>
+                <div class="dopame-section-title">Markdown 预览（含 YAML Frontmatter，共 ${exp.noteCount || 1} 篇）</div>
                 <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
                     <button type="button" id="dopame-copy-md" class="dopame-btn">复制 Markdown</button>
                     <a class="dopame-btn dopame-btn-secondary" style="text-decoration:none;" href="/api/dopame/export-md?noteId=${encodeURIComponent(noteId)}&includeChildren=true&download=1" download>下载当前分支 .md</a>
@@ -695,7 +672,7 @@ async function openExportInsightsModal() {
             container.querySelector("#dopame-copy-md").addEventListener("click", async () => {
                 try {
                     await navigator.clipboard.writeText(exp.markdown || "");
-                    showToast("已复制 Markdown 到剪贴板");
+                    showToast("已复制到剪贴板");
                 } catch {
                     showToast("复制失败，请使用下载按钮");
                 }
@@ -709,7 +686,9 @@ async function openExportInsightsModal() {
             }
         });
     } catch (err) {
-        openModal("笔记洞察与 Markdown 导出", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+        if (sid === modalSessionId) {
+            openModal("笔记信息与导出", `<p>加载失败：${escapeHtml(err.message)}</p>`);
+        }
     }
 }
 
@@ -737,13 +716,13 @@ function mountDock() {
     const dock = document.createElement("div");
     dock.id = "dopame-dock";
     dock.setAttribute("role", "toolbar");
-    dock.setAttribute("aria-label", "Dopame 增强工具栏");
+    dock.setAttribute("aria-label", "扩展工具栏");
     dock.innerHTML = `
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-analytics" aria-label="打开知识库统计仪表盘">📊 仪表盘</button>
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-templates" aria-label="打开智能笔记模板中心">📝 模板</button>
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-capture" aria-label="打开快速剪藏收件箱">⚡ 剪藏</button>
-        <button type="button" class="dopame-dock-btn" id="dopame-btn-export" aria-label="打开笔记洞察与 Markdown 导出">⬇️ 导出与洞察</button>
-        <button type="button" class="dopame-dock-btn dopame-dock-toggle" id="dopame-btn-toggle" aria-label="折叠或展开 Dopame 工具栏">✦</button>
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-analytics" aria-label="笔记库统计">统计</button>
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-templates" aria-label="笔记模板">模板</button>
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-capture" aria-label="快速收件箱">速记</button>
+        <button type="button" class="dopame-dock-btn" id="dopame-btn-export" aria-label="笔记信息与 Markdown 导出">导出</button>
+        <button type="button" class="dopame-dock-btn dopame-dock-toggle" id="dopame-btn-toggle" aria-label="折叠或展开工具栏">工具</button>
     `;
     document.body.appendChild(dock);
 
@@ -827,13 +806,7 @@ function installPostFormBridge() {
     }, false);
 }
 
-// ============================================================
-// 4. Live CSS Compiler & JIT Hydrator for libacde Performance
-// ============================================================
-// Merges 50+ upstream Vite/Trilium stylesheets (9,700+ rules) into 1 compiled
-// <style> containing only active/interactive rules (~1,100-1,500 rules), while
-// indexing all remaining unmatched rules by class name for <1ms on-demand JIT
-// hydration whenever dialogs, code editors, icons, or new views mount.
+// 合并上游分散样式表并按当前 DOM 裁剪，未命中规则按类名延迟按需插入，避免 libacde 样式重算卡顿
 const cssOptimizer = {
     started: false,
     processedSheets: new WeakSet(),
@@ -953,7 +926,7 @@ function compileUpstreamStylesheets(fullReset = false) {
                 processGroup(r, baseHref, isIconPack);
                 continue;
             }
-            if (r.type === 12) { // @supports — NEVER unwrap unsupported conditions (e.g. content-visibility: hidden)!
+            if (r.type === 12) { // @supports，跳过不支持的条件（如 content-visibility）
                 const cond = (r.conditionText || "").trim();
                 if (cond.toLowerCase().includes("content-visibility")) continue;
                 try {
@@ -974,7 +947,6 @@ function compileUpstreamStylesheets(fullReset = false) {
 
             const sel = r.selectorText || "";
             if (!sel) continue;
-            // Skip :has() & CKEditor universal exclusion selectors that cause O(N^2) invalidation in libacde
             if (sel.includes(":has(") || sel.includes("ck-reset_all-excluded")) continue;
             if (CSS_DEAD_SELECTOR_RE.test(sel)) continue;
 
@@ -1043,7 +1015,6 @@ function compileUpstreamStylesheets(fullReset = false) {
         }
     };
 
-    const newlyAdded = [];
     const origLen = cssOptimizer.compiledRules.length;
     const sheets = Array.from(document.styleSheets);
     for (const sheet of sheets) {

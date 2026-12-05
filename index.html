@@ -9,7 +9,6 @@
         <link rel="manifest" crossorigin="use-credentials" href="/assets/manifest.webmanifest">
         <title>Trilium Notes</title>
         <script>
-            // Guard history.pushState / replaceState against DataCloneError on non-cloneable state objects in libacde
             (function () {
                 for (const fn of ["pushState", "replaceState"]) {
                     const orig = history[fn];

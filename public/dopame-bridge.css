@@ -1,5 +1,4 @@
-/* Dopame OS Trilium Notes Enhancement Bridge */
-/* Isolate major panes for fast libacde style/layout invalidation */
+/* 隔离主面板布局重算 */
 #dopame-dock,
 #dopame-modal-backdrop,
 #left-pane,
@@ -10,14 +9,14 @@
     contain: layout style;
 }
 
-/* Ensure hidden note splits never cover the left note tree when content-visibility is unsupported */
+/* 隐藏分屏不覆盖左侧树 */
 .hidden-int,
 .hidden-ext,
 #center-pane > .note-splits-host > .split-note-container-widget > .note-split.hidden-ext {
     display: none !important;
 }
 
-/* Prevent Bootstrap / Popper hover tooltips from intercepting clicks in libacde */
+/* 避免悬停提示拦截点击 */
 .tooltip,
 .bs-tooltip-auto,
 .bs-tooltip-top,

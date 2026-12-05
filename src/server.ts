@@ -18,9 +18,7 @@ process.env.TRILIUM_PORT = SERVER_PORT;
 process.env.TRILIUM_ENV = "production";
 process.env.NODE_ENV = "production";
 
-// Clear non-persistent ("Remember me" unchecked) sessions on cold backend boot so
-// closing and reopening the app always prompts for the password again, while
-// preserving the newly-authenticated session right after a login redirect navigation.
+// 未勾选记住登录时，冷启动清理临时 session；登录跳转期间通过标记文件跳过清理
 const NAV_PRESERVE_MARKER = path.join(APP_DATA_DIR, ".nav-preserve");
 let isPostLoginNav = false;
 try {
@@ -66,48 +64,48 @@ interface NoteTemplate {
 const BUILTIN_TEMPLATES: NoteTemplate[] = [
     {
         id: "meeting",
-        name: "会议纪要 (Meeting Notes)",
-        category: "工作协作",
-        description: "包含议题、参会人、关键结论与行动项清单",
+        name: "会议纪要",
+        category: "工作",
+        description: "议题、参会人、结论与待办",
         tags: ["meeting", "work"],
         builtin: true,
-        content: `<h2>基本信息</h2><ul><li><strong>日期</strong>：{{date}}</li><li><strong>参会人</strong>：</li><li><strong>主题</strong>：{{title}}</li></ul><h2>核心议题与讨论</h2><ol><li>议题一：</li><li>议题二：</li></ol><h2>决策与结论</h2><ul><li>结论 1：</li></ul><h2>行动项 (Action Items)</h2><ul><li>[ ] 负责人 - 任务内容 - 截止日期</li></ul>`
+        content: `<h2>基本信息</h2><ul><li><strong>日期</strong>：{{date}}</li><li><strong>参会人</strong>：</li><li><strong>主题</strong>：{{title}}</li></ul><h2>讨论议题</h2><ol><li>议题一：</li><li>议题二：</li></ol><h2>结论</h2><ul><li>结论 1：</li></ul><h2>待办事项</h2><ul><li>[ ] 负责人 - 事项 - 截止日期</li></ul>`
     },
     {
         id: "cornell",
-        name: "康奈尔笔记 (Cornell Notes)",
-        category: "学习研究",
-        description: "线索问题、核心笔记与底部总结三段式结构",
+        name: "康奈尔笔记",
+        category: "学习",
+        description: "问题线索、正文记录与底部总结",
         tags: ["study", "cornell"],
         builtin: true,
-        content: `<h2>关键问题 / 线索 (Cues)</h2><ul><li>核心概念是什么？</li><li>它解决了什么问题？</li></ul><h2>详细笔记 (Notes)</h2><p>在此记录主要内容、公式、代码示例与推导过程。</p><h2>底部总结 (Summary)</h2><blockquote><p>用 2-3 句话提炼本节核心收获（{{date}}）。</p></blockquote>`
+        content: `<h2>线索问题</h2><ul><li>核心概念是什么？</li><li>解决了什么问题？</li></ul><h2>正文记录</h2><p>在此补充正文、代码示例与推导过程。</p><h2>总结</h2><blockquote><p>用几句话概括核心要点（{{date}}）。</p></blockquote>`
     },
     {
         id: "weekly",
-        name: "项目周报 (Weekly Report)",
-        category: "工作协作",
-        description: "本周完成、下周计划、风险与阻塞项模板",
+        name: "项目周报",
+        category: "工作",
+        description: "本周完成、进行中、风险与下周安排",
         tags: ["weekly", "report"],
         builtin: true,
-        content: `<h2>本周完成 ({{date}})</h2><ul><li>✅ 完成项 1</li><li>✅ 完成项 2</li></ul><h2>进行中与进展</h2><ul><li>🔄 任务进度说明</li></ul><h2>风险与阻塞</h2><ul><li>⚠️ 需要协调或解决的问题</li></ul><h2>下周计划</h2><ul><li>📌 优先目标 1</li><li>📌 优先目标 2</li></ul>`
+        content: `<h2>本周完成 ({{date}})</h2><ul><li>完成项 1</li><li>完成项 2</li></ul><h2>进行中</h2><ul><li>当前进度说明</li></ul><h2>风险与阻塞</h2><ul><li>需要协调的问题</li></ul><h2>下周安排</h2><ul><li>计划 1</li><li>计划 2</li></ul>`
     },
     {
         id: "adr",
-        name: "技术架构决策 (ADR)",
-        category: "工程研发",
-        description: "Architecture Decision Record：背景、备选方案、决策与影响",
+        name: "架构决策记录 (ADR)",
+        category: "研发",
+        description: "记录背景、候选方案、结论与影响",
         tags: ["adr", "architecture"],
         builtin: true,
-        content: `<h2>状态</h2><p><strong>Proposed / Accepted</strong> · {{date}}</p><h2>背景 (Context)</h2><p>描述触发此次架构决策的业务或技术背景。</p><h2>决策 (Decision)</h2><p>明确选定的技术方案与核心理由。</p><h2>备选方案对比</h2><ul><li><strong>方案 A</strong>：优点 / 缺点</li><li><strong>方案 B</strong>：优点 / 缺点</li></ul><h2>影响与后果 (Consequences)</h2><ul><li>正面影响：</li><li>需要注意的权衡：</li></ul>`
+        content: `<h2>状态</h2><p><strong>Proposed / Accepted</strong> · {{date}}</p><h2>背景</h2><p>说明触发本次决策的业务或技术背景。</p><h2>决策</h2><p>说明最终采用的方案与理由。</p><h2>备选方案</h2><ul><li><strong>方案 A</strong>：优点 / 缺点</li><li><strong>方案 B</strong>：优点 / 缺点</li></ul><h2>影响</h2><ul><li>预期收益：</li><li>已知代价：</li></ul>`
     },
     {
         id: "daily",
-        name: "每日复盘 (Daily Journal)",
-        category: "个人管理",
-        description: "今日三件大事、进展记录与晚间复盘",
+        name: "每日复盘",
+        category: "日常",
+        description: "当日重点任务、记录与复盘",
         tags: ["daily", "journal"],
         builtin: true,
-        content: `<h2>今日三件大事 ({{date}})</h2><ol><li>最重要任务 1</li><li>最重要任务 2</li><li>最重要任务 3</li></ol><h2>随手记录</h2><p></p><h2>晚间复盘</h2><ul><li><strong>做得好的地方</strong>：</li><li><strong>明天可以改进</strong>：</li></ul>`
+        content: `<h2>今日重点 ({{date}})</h2><ol><li>任务 1</li><li>任务 2</li><li>任务 3</li></ol><h2>随手记</h2><p></p><h2>复盘</h2><ul><li><strong>进展顺利的部分</strong>：</li><li><strong>待改进的部分</strong>：</li></ul>`
     }
 ];
 
@@ -252,7 +250,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
         return false;
     }
 
-    // 1. Status
     if (pathname === "/api/dopame/status" && req.method === "GET") {
         const db = openReadonlyDb();
         try {
@@ -277,7 +274,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
         return true;
     }
 
-    // 2. Knowledge Base Analytics
     if (pathname === "/api/dopame/analytics" && req.method === "GET") {
         const db = openReadonlyDb();
         try {
@@ -359,7 +355,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
         return true;
     }
 
-    // 3. One-Click Markdown Export (Single Note or Subtree)
     if (pathname === "/api/dopame/export-md" && req.method === "GET") {
         const rootId = url.searchParams.get("noteId") || "root";
         const includeChildren = url.searchParams.get("includeChildren") !== "false";
@@ -470,7 +465,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
         return true;
     }
 
-    // 4. Templates CRUD
     if (pathname === "/api/dopame/templates" && req.method === "GET") {
         const custom = loadCustomTemplates();
         sendJson(res, 200, {
@@ -516,7 +510,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
         return true;
     }
 
-    // 5. Note Insights (Backlinks, Tags, Word Count, Children, Revisions)
     if (pathname === "/api/dopame/note-insights" && req.method === "GET") {
         const noteId = url.searchParams.get("noteId") || "root";
         const db = openReadonlyDb();
@@ -596,7 +589,6 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
         return true;
     }
 
-    // 6. Full-text Search helper for Supervisor AI & quick panels
     if (pathname === "/api/dopame/search" && req.method === "GET") {
         const q = (url.searchParams.get("q") || "").trim();
         const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") || 20)));
@@ -658,8 +650,7 @@ const origCreateServer = http.createServer.bind(http);
     const listener: http.RequestListener | undefined = hasOptions ? maybeListener : optionsOrListener;
 
     const wrappedListener: http.RequestListener = (req, res) => {
-        // Dopame OS connects to the backend over an AF_UNIX socket where remoteAddress is undefined.
-        // Provide a loopback remoteAddress so express-rate-limit and req.ip work cleanly without warnings.
+        // AF_UNIX 连接下 remoteAddress 为空，兜底回环地址避免 express-rate-limit 报错
         if (req.socket && !req.socket.remoteAddress) {
             try {
                 Object.defineProperty(req.socket, "remoteAddress", { value: "127.0.0.1", configurable: true });
@@ -680,9 +671,7 @@ const origCreateServer = http.createServer.bind(http);
             return;
         }
 
-        // Ensure trilium.sid always carries Max-Age so libacde's cookie jar persists it across
-        // rolling session updates and post-login navigations.
-        // Cold restarts still clear non-"Remember me" sessions from SQLite unless .nav-preserve is present.
+        // 补齐 Max-Age 防止跨页导航丢 session cookie
         const origSetHeader = res.setHeader.bind(res);
         (res as any).setHeader = function (name: string, value: any) {
             if (typeof name === "string" && name.toLowerCase() === "set-cookie" && value) {
@@ -698,7 +687,7 @@ const origCreateServer = http.createServer.bind(http);
             return origSetHeader(name, value);
         };
 
-        // Convert 302 redirect on auth POST requests into 200 JSON while preserving Set-Cookie
+        // 认证表单的 302 转为 200 JSON，保留 Set-Cookie
         const isLoginPost = req.method === "POST" && urlStr.startsWith("/login");
         const isAuthPost = req.method === "POST"
             && (urlStr.startsWith("/login") || urlStr.startsWith("/set-password") || urlStr.startsWith("/logout"));
@@ -743,7 +732,7 @@ const origCreateServer = http.createServer.bind(http);
             };
         }
 
-        // Inject dopame-bridge on upstream auth/setup HTML pages so Classic Upstream mode has the switcher + form bridge
+        // 登录/初始化页注入桥接脚本处理表单提交
         const pathname = urlStr.split("?")[0];
         if (req.method === "GET" && (pathname === "/login" || pathname === "/setup" || pathname === "/set-password")) {
             const BRIDGE_INJECT = `<link rel="stylesheet" href="/dopame-bridge.css"><script type="module" src="/dopame-bridge.js"></script>`;
