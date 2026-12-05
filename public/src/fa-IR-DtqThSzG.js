@@ -1,0 +1,1 @@
+var e=Object.assign({},{"sheets-note":{permission:{editErr:`شما اجازه ویرایش یادداشت‌ها را ندارید.`}}},{"sheets-note-ui":{note:{placeholder:`اینجا تایپ کنید`},rightClick:{addNote:`افزودن یادداشت`,deleteNote:`حذف یادداشت`,toggleNote:`نمایش/پنهان کردن یادداشت`}}});export{e as default};

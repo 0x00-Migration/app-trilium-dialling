@@ -1,0 +1,1 @@
+.note-chips{flex-wrap:wrap;align-items:center;gap:6px;max-height:30vh;display:flex;overflow-y:auto}.note-chips .tn-chip{min-width:0;max-width:100%}.note-chips .note-chips-more{padding-inline:4px}.tn-card-section.tn-no-padding>.note-chips{padding:var(--card-padding-block) var(--card-padding-inline)}

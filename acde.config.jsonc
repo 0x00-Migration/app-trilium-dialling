@@ -178,6 +178,21 @@
         },
         "required": ["text"]
       }
+    },
+    {
+      "name": "switch_ui_mode",
+      "description": "Switch Trilium Notes UI between 'dopame' (60 FPS Dopame-native UI) and 'classic' (100% upstream TriliumNext v0.108.0 web UI), sharing the exact same backend and database.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["dopame", "classic"],
+            "description": "Target UI mode: 'dopame' (default 60 FPS rebuilt UI) or 'classic' (original upstream TriliumNext v0.108.0 UI)."
+          }
+        },
+        "required": ["mode"]
+      }
     }
   ]
 }

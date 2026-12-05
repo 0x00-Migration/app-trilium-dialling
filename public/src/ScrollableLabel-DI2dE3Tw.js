@@ -1,0 +1,1 @@
+export{h as default,g as mountScrollableLabel}from"./note.desktop-lijGMj5C.js";

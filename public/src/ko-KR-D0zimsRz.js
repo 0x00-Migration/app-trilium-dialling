@@ -1,0 +1,1 @@
+var e=Object.assign({},{"sheets-note":{permission:{editErr:`메모를 편집할 권한이 없습니다.`}}},{"sheets-note-ui":{note:{placeholder:`여기에 입력`},rightClick:{addNote:`노트 추가`,deleteNote:`노트 삭제`,toggleNote:`노트 표시/숨기기`}}});export{e as default};

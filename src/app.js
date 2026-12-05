@@ -757,6 +757,7 @@ async function renderWorkspaceShell() {
                 <button type="button" class="rail-btn" id="btn-export" title="笔记洞察与 Markdown 导出" aria-label="打开笔记洞察与 Markdown 导出">⬇️</button>
                 <div class="rail-spacer"></div>
                 <button type="button" class="rail-btn" id="btn-toggle-sidebar" title="折叠/展开笔记树" aria-label="Toggle Note Tree Sidebar">◧</button>
+                <button type="button" class="rail-btn" id="btn-switch-classic-rail" title="切换到原版 TriliumNext 上游界面" aria-label="Switch to Classic Upstream UI">🏛️</button>
                 <button type="button" class="rail-btn" id="btn-toggle-theme" title="切换浅色/深色主题" aria-label="Toggle Theme">${state.theme === "dark" ? "☀️" : "🌙"}</button>
                 <button type="button" class="rail-btn" id="btn-logout" title="退出登录" aria-label="Log Out">🚪</button>
             </nav>
@@ -779,6 +780,7 @@ async function renderWorkspaceShell() {
                     <div class="breadcrumbs" id="breadcrumbs" aria-label="笔记路径"></div>
                     <div class="status-group">
                         <span class="save-badge saved" id="save-badge" role="status">已保存</span>
+                        <button type="button" class="btn btn-sm" id="btn-switch-classic" title="切换到 100% 原版 TriliumNext v0.108.0 上游前端界面" aria-label="切换到原版 Trilium 界面">🏛️ 原版界面</button>
                         <button type="button" class="btn btn-sm" id="btn-toggle-right" aria-label="切换右侧信息栏">信息栏</button>
                     </div>
                 </div>
@@ -888,6 +890,15 @@ function bindWorkspaceEvents() {
         state.rightPaneCollapsed = !state.rightPaneCollapsed;
         document.getElementById("right-pane").classList.toggle("collapsed", state.rightPaneCollapsed);
     });
+
+    const goClassic = () => {
+        flushPendingSave().finally(() => {
+            localStorage.setItem("trilium_ui_mode", "classic");
+            window.location.href = "/classic.html";
+        });
+    };
+    document.getElementById("btn-switch-classic").addEventListener("click", goClassic);
+    document.getElementById("btn-switch-classic-rail").addEventListener("click", goClassic);
 
     document.getElementById("btn-toggle-theme").addEventListener("click", toggleTheme);
     document.getElementById("btn-logout").addEventListener("click", performLogout);
@@ -2243,6 +2254,18 @@ async function registerAcdeActions() {
             return { error: { code: "quick_capture_failed", message: String(err?.message || err) } };
         }
     });
+
+    actionsApi.handle("switch_ui_mode", async (args) => {
+        const mode = String(args?.mode || "dopame").toLowerCase();
+        if (mode !== "dopame" && mode !== "classic") {
+            return { error: { code: "invalid_args", message: "mode must be 'dopame' or 'classic'" } };
+        }
+        localStorage.setItem("trilium_ui_mode", mode);
+        if (mode === "classic") {
+            setTimeout(() => { window.location.href = "/classic.html"; }, 30);
+        }
+        return { ok: true, output: { mode, url: mode === "classic" ? "/classic.html" : "/?mode=dopame" } };
+    });
 }
 
 // ============================================================
@@ -2305,6 +2328,17 @@ function renderByBootState() {
 }
 
 async function bootApp() {
+    const params = new URLSearchParams(window.location.search);
+    const forcedMode = params.get("mode");
+    if (forcedMode === "dopame") {
+        localStorage.setItem("trilium_ui_mode", "dopame");
+        try { history.replaceState(null, "", "/"); } catch {}
+    } else if (forcedMode === "classic" || localStorage.getItem("trilium_ui_mode") === "classic") {
+        localStorage.setItem("trilium_ui_mode", "classic");
+        window.location.replace("/classic.html");
+        return;
+    }
+
     registerAcdeActions();
     try {
         await fetchBootstrap(25);

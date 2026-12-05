@@ -1,0 +1,227 @@
+:root .excalidraw {
+  --ui-font: var(--main-font-family);
+  --button-hover-bg: var(--hover-item-background-color);
+  --color-surface-high: var(--hover-item-background-color);
+  --button-active-border: transparent;
+  --color-brand-active: transparent;
+  --color-surface-mid: transparent;
+  --color-surface-low: transparent;
+  --color-slider-track: var(--menu-item-delimiter-color);
+  --color-slider-thumb: var(--muted-text-color);
+  --color-on-primary-container: var(--ck-editor-toolbar-button-on-color);
+  --color-primary: var(--ck-editor-toolbar-button-on-color);
+  --color-surface-primary-container: var(--ck-editor-toolbar-button-on-background);
+  --color-primary-light: var(--ck-editor-toolbar-button-on-background);
+  --island-bg-color: var(--floating-button-background-color);
+}
+
+:root body .excalidraw.theme--dark {
+  --color-surface-high: transparent;
+  --color-brand-hover: transparent;
+}
+
+:root .excalidraw.theme--dark.excalidraw .App-mobile-menu, :root .excalidraw.theme--dark.excalidraw .App-menu__left {
+  --button-hover-bg: var(--hover-item-background-color);
+}
+
+:root .excalidraw.theme--dark.excalidraw .dropdown-menu-button:hover {
+  --background: var(--hover-item-background-color);
+}
+
+.Island:not(.App-menu__left, [data-properties-sheet]):before, .excalidraw .picker:before, :root :is(.App-menu__left, .App-mobile-menu) > .panelColumn > fieldset:before, :root :is(.App-menu__left, .App-mobile-menu) > .panelColumn > label:before, :root :is(.App-menu__left, .App-mobile-menu) > .panelColumn > div:not(:empty):before {
+  content: "";
+  border-radius: inherit;
+  backdrop-filter: blur(10px) saturate(6);
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+:root .excalidraw .popover {
+  --padding: 0;
+  max-width: unset;
+  font-family: var(--main-font-family);
+  overflow: hidden;
+}
+
+:root .excalidraw .popover > .context-menu {
+  height: 100%;
+  box-shadow: none;
+  background: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  padding: 8px !important;
+}
+
+:root .excalidraw .context-menu .context-menu-item {
+  --menu-item-start-padding: 22px;
+  border: 1px solid #0000;
+}
+
+:root .excalidraw .dropdown-menu-item__icon {
+  color: var(--menu-item-icon-color);
+}
+
+:root .excalidraw .context-menu-item__label, :root .excalidraw .context-menu-item.dangerous .context-menu-item__label {
+  color: var(--menu-text-color);
+}
+
+:root .excalidraw .context-menu-item:hover .context-menu-item__label {
+  color: var(--hover-item-text-color);
+}
+
+:root .excalidraw .context-menu-item__shortcut {
+  opacity: 1;
+  padding: 0;
+}
+
+.excalidraw .context-menu .context-menu-item-separator {
+  opacity: 1;
+  margin: 8px 0;
+}
+
+.excalidraw .Island.dropdown-menu-container > div:not(:has( > *)):has( + .dropdown-menu-group,  + div > [data-testid="canvas-background-label"]) {
+  display: none;
+}
+
+.excalidraw .dropdown-menu-container .dropdown-menu-group-title, .excalidraw .Island.dropdown-menu-container div[data-testid="canvas-background-label"] {
+  margin: 0 !important;
+}
+
+.excalidraw .App-menu.App-menu_top {
+  align-items: center;
+}
+
+.excalidraw .App-menu.App-menu_top .App-menu_top__left {
+  --gap: 0 !important;
+}
+
+.excalidraw .App-menu.App-menu_top > .layer-ui__wrapper__top-right:nth-child(3) {
+  flex-direction: row-reverse;
+}
+
+.excalidraw .zoom-actions, .undo-redo-buttons {
+  box-shadow: 1px 1px 1px var(--floating-button-shadow-color);
+  backdrop-filter: blur(10px) saturate(6);
+}
+
+:root .excalidraw .main-menu-trigger, :root .excalidraw .sidebar-trigger, :root .excalidraw .help-icon {
+  box-shadow: none;
+}
+
+:root .excalidraw .color-picker__button.active .color-picker__button-outline {
+  box-shadow: 0 0 0 2px var(--input-focus-outline-color);
+}
+
+:root .excalidraw .buttonList label.active {
+  border-color: #0000;
+}
+
+.excalidraw .Island.App-menu__left {
+  box-shadow: none;
+  backdrop-filter: none;
+  background: none;
+  width: 13.2em;
+}
+
+body[dir="ltr"] .excalidraw .Island.App-menu__left {
+  right: 0;
+}
+
+body[dir="rtl"] .excalidraw .Island.App-menu__left {
+  left: 0;
+}
+
+.excalidraw .App-bottom-bar > .Island .App-mobile-menu > .panelColumn {
+  border: 1px solid var(--dropdown-border-color);
+  border-radius: var(--dropdown-border-radius);
+  background: var(--menu-background-color);
+  backdrop-filter: var(--dropdown-backdrop-filter);
+  flex-flow: wrap;
+  row-gap: 0;
+  padding: 8px;
+}
+
+.excalidraw .App-bottom-bar > .Island .App-mobile-menu > .panelColumn > * {
+  zoom: 1.25;
+  box-shadow: none;
+  background: var(--card-background-color);
+  background-clip: padding-box;
+  border: 3.2px solid #0000;
+  border-radius: 7.2px;
+  flex: 50%;
+  min-width: 222.4px;
+}
+
+.excalidraw .App-bottom-bar > .Island .App-mobile-menu > .panelColumn > div:empty {
+  display: none;
+}
+
+.excalidraw .App-bottom-bar > .Island[data-properties-sheet] {
+  box-shadow: none;
+  background: none;
+}
+
+.excalidraw .App-bottom-bar > .Island[data-properties-sheet] .App-mobile-menu {
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: 0;
+  display: flex;
+  overflow-y: visible;
+}
+
+.excalidraw .App-bottom-bar > .Island[data-properties-sheet] .App-mobile-menu > .panelColumn {
+  overflow-y: auto;
+}
+
+:root .App-menu__left > .panelColumn {
+  row-gap: 5px;
+}
+
+:root :is(.App-menu__left, .App-mobile-menu) > .panelColumn > fieldset, :root :is(.App-menu__left, .App-mobile-menu) > .panelColumn > label, :root :is(.App-menu__left, .App-mobile-menu) > .panelColumn > div:not(:empty) {
+  box-shadow: 1px 1px 1px var(--floating-button-shadow-color);
+  background: var(--floating-button-background-color);
+  border-radius: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  position: relative;
+}
+
+:root :is(.App-menu__left, .App-mobile-menu) fieldset > legend, :root :is(.App-menu__left, .App-mobile-menu) div > h3, :root :is(.App-menu__left, .App-mobile-menu) > .panelColumn > label {
+  text-transform: uppercase;
+  letter-spacing: 1pt;
+  color: var(--muted-text-color);
+  font-size: .65rem;
+}
+
+:root .excalidraw .App-menu__left .buttonList {
+  padding: 0;
+}
+
+body[dir="ltr"] .excalidraw .App-menu__left .buttonList .picker {
+  translate: -80%;
+}
+
+body[dir="ltr"] .excalidraw .exc-stats {
+  left: 0;
+}
+
+body[dir="rtl"] .excalidraw .exc-stats {
+  right: 0;
+}
+
+.excalidraw .picker {
+  position: relative;
+}
+
+.excalidraw :is([data-radix-popper-content-wrapper], .sidebar) {
+  --island-bg-color: var(--floating-button-background-color);
+  --popup-bg-color: var(--floating-button-background-color);
+  --sidebar-bg-color: var(--floating-button-background-color);
+}

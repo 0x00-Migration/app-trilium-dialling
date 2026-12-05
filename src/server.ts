@@ -653,6 +653,12 @@ const origCreateServer = http.createServer.bind(http);
         }
 
         const urlStr = req.url || "/";
+        if (urlStr === "/classic" || urlStr.startsWith("/classic?")) {
+            res.writeHead(302, { Location: "/classic.html" });
+            res.end();
+            return;
+        }
+
         if (urlStr.startsWith("/api/dopame/")) {
             handleDopameApi(req, res).catch((err) => {
                 console.error("[dopame-api] error:", err);
@@ -664,12 +670,12 @@ const origCreateServer = http.createServer.bind(http);
         }
 
         // Convert 302 redirect on SPA auth POST requests into 200 JSON while preserving Set-Cookie
-        // so libacde's fetch() reliably commits Set-Cookie without requiring a full page reload.
-        if (
-            req.method === "POST"
-            && req.headers["x-dopame-fetch"] === "1"
-            && (urlStr.startsWith("/login") || urlStr.startsWith("/set-password") || urlStr.startsWith("/logout"))
-        ) {
+        // and ensure trilium.sid always carries Max-Age so libacde's cookie jar persists it in-session.
+        const isAuthPost = req.method === "POST"
+            && (urlStr.startsWith("/login") || urlStr.startsWith("/set-password") || urlStr.startsWith("/logout"));
+        const isSpaFetch = req.headers["x-dopame-fetch"] === "1";
+
+        if (isAuthPost) {
             const origWriteHead = res.writeHead.bind(res);
             const origEnd = res.end.bind(res);
             let redirectedTo: string | null = null;
@@ -680,8 +686,6 @@ const origCreateServer = http.createServer.bind(http);
                         res.setHeader(k, v as any);
                     }
                 }
-                // libacde's cookie jar requires Max-Age/Expires to commit Set-Cookie;
-                // non-persistent sessions are cleared on cold backend startup above.
                 const setCookie = res.getHeader("set-cookie");
                 if (setCookie) {
                     const list = Array.isArray(setCookie) ? setCookie.map(String) : [String(setCookie)];
@@ -693,7 +697,7 @@ const origCreateServer = http.createServer.bind(http);
                     });
                     res.setHeader("set-cookie", patched);
                 }
-                if (statusCode >= 300 && statusCode < 400) {
+                if (isSpaFetch && statusCode >= 300 && statusCode < 400) {
                     redirectedTo = String(res.getHeader("location") || "/");
                     res.removeHeader("location");
                     res.removeHeader("content-length");
@@ -708,6 +712,64 @@ const origCreateServer = http.createServer.bind(http);
                     return origEnd(payload, typeof chunk === "function" ? chunk : (typeof encoding === "function" ? encoding : cb));
                 }
                 return origEnd(chunk, encoding, cb);
+            };
+        }
+
+        // Inject dopame-bridge on upstream auth/setup HTML pages so Classic Upstream mode has the switcher + form bridge
+        const pathname = urlStr.split("?")[0];
+        if (req.method === "GET" && (pathname === "/login" || pathname === "/setup" || pathname === "/set-password")) {
+            const BRIDGE_INJECT = `<link rel="stylesheet" href="/dopame-bridge.css"><script type="module" src="/dopame-bridge.js"></script>`;
+            const origWriteHead = res.writeHead.bind(res);
+            const origWrite = res.write.bind(res);
+            const origEnd = res.end.bind(res);
+            let capturedStatus = 200;
+            const chunks: Buffer[] = [];
+            let isHtml = false;
+            const checkHtml = () => {
+                const ct = String(res.getHeader("content-type") || "");
+                return ct.includes("text/html");
+            };
+            (res as any).writeHead = function (statusCode: number, statusMessageOrHeaders?: any, maybeHeaders?: any) {
+                capturedStatus = statusCode;
+                const hdrs = typeof statusMessageOrHeaders === "object" ? statusMessageOrHeaders : maybeHeaders;
+                if (hdrs) {
+                    for (const [k, v] of Object.entries(hdrs)) {
+                        res.setHeader(k, v as any);
+                    }
+                }
+                isHtml = checkHtml();
+                if (!isHtml) {
+                    return origWriteHead(statusCode, res.getHeaders() as any);
+                }
+                return res;
+            };
+            (res as any).write = function (chunk: any, encoding?: any, cb?: any) {
+                if (!isHtml) isHtml = checkHtml();
+                if (!isHtml) return origWrite(chunk, encoding, cb);
+                if (chunk) {
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === "string" ? encoding as BufferEncoding : "utf8"));
+                }
+                if (typeof encoding === "function") encoding();
+                else if (typeof cb === "function") cb();
+                return true;
+            };
+            (res as any).end = function (chunk?: any, encoding?: any, cb?: any) {
+                if (!isHtml) isHtml = checkHtml();
+                if (!isHtml) return origEnd(chunk, encoding, cb);
+                if (chunk && typeof chunk !== "function") {
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === "string" ? encoding as BufferEncoding : "utf8"));
+                }
+                let html = Buffer.concat(chunks).toString("utf8");
+                if (!html.includes("/dopame-bridge.js")) {
+                    html = html.includes("</body>")
+                        ? html.replace("</body>", `${BRIDGE_INJECT}</body>`)
+                        : html + BRIDGE_INJECT;
+                }
+                const outBuf = Buffer.from(html, "utf8");
+                res.removeHeader("content-length");
+                res.setHeader("content-length", String(outBuf.length));
+                origWriteHead(capturedStatus, res.getHeaders() as any);
+                return origEnd(outBuf, typeof chunk === "function" ? chunk : (typeof encoding === "function" ? encoding : cb));
             };
         }
 

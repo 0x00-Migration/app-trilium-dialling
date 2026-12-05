@@ -1,0 +1,1 @@
+var e=Object.assign({},{"sheets-note":{permission:{editErr:`У вас нет разрешения на редактирование примечаний.`}}},{"sheets-note-ui":{note:{placeholder:`Введите текст здесь`},rightClick:{addNote:`Добавить примечание`,deleteNote:`Удалить примечание`,toggleNote:`Показать/Скрыть примечание`}}});export{e as default};

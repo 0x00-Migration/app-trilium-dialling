@@ -1,6 +1,9 @@
 # Trilium Notes for Dopame OS
 
-将开源层级知识库与个人笔记系统 [TriliumNext Notes](https://github.com/TriliumNext/Trilium) 完整迁移至 **Dopame OS**（`acdev 1.2.3` + Bun 运行时 + `bun:sqlite`）：**后端 100% 运行原版 TriliumNext `v0.108.0` 服务端**（SQLite 笔记库、PBKDF2 密码加密与会话管理、全文搜索引擎、修订历史与恢复、图片附件存储、WebSocket 实时同步），**前端为针对 Dopame OS `libacde` 渲染器深度重构的 60 FPS 原生三栏界面**，零卡顿、全语义化、离线独立运行。
+将开源层级知识库与个人笔记系统 [TriliumNext Notes](https://github.com/TriliumNext/Trilium) 完整迁移至 **Dopame OS**（`acdev 1.2.3` + Bun 运行时 + `bun:sqlite`）：**后端 100% 运行原版 TriliumNext `v0.108.0` 服务端**（SQLite 笔记库、PBKDF2 密码加密与会话管理、全文搜索引擎、修订历史与恢复、图片附件存储、WebSocket 实时同步），并**同时提供两套可一键无损切换的前端界面**：
+
+1. **方式一 · Dopame 原生重构界面（默认入口 `/`）**：专为 Dopame OS `libacde` 渲染器重构的 60 FPS 轻量三栏原生客户端（仅 136 条 CSS 规则、零框架膨胀、点击响应 < 30 ms、0 报错），完整覆盖全部 5 条核心清单与 4 项新功能。
+2. **方式二 · 原版 TriliumNext 上游原生态界面（`/classic.html`）**：完整保留原版 TriliumNext `v0.108.0` 上游 Vite 前端（CKEditor 5、Fancytree、Canvas、Mind Map、Mermaid、日程、属性/关系面板等全部上游视图），附加 `dopame-bridge` 性能与点击优化补丁，并与方式一共享同一原版后端、数据库与登录会话。
 
 ## 原项目
 
@@ -17,9 +20,13 @@
    - 适配 AF_UNIX 套接字连接：为 `req.socket.remoteAddress` 兜底 `127.0.0.1`，解决 `express-rate-limit` 在无 TCP 来源地址时的 `ERR_ERL_UNDEFINED_IP_ADDRESS` 报错。
    - 适配 `libacde` 的认证表单与 Cookie 策略：将 SPA 发出的 `/set-password`、`/login`、`/logout` 302 重定向转为携带 `Set-Cookie` 的 `200 JSON`，并在后端冷启动时清理未勾选「记住登录状态」的临时会话，保证**关闭重开后重新要求密码登录**的同时，单次会话内所有请求稳定鉴权。
    - 提供 `/api/dopame/*` 扩展接口（知识库统计分析、YAML Frontmatter Markdown 导出、模板持久化 CRUD、笔记洞察与全文检索摘要）。
-3. **针对 `libacde` 引擎重构的 60 FPS 原生三栏前端**（`index.html`、`src/app.css`、`src/app.js`）
-   - **为什么重构前端**：实测上游 Web 前端包含 67 份样式表（10,362 条 CSS 规则）及 CKEditor 5 + jQuery Fancytree + Bootstrap 5 + Radix Tooltip，在 Dopame OS 的 `libacde`（Stylo）引擎下新建/切换笔记会卡顿 4–12 秒、帧率跌至 8 FPS，并伴随 Tooltip 遮挡点击与 `DataCloneError`。
-   - **重构效果**：新前端仅 136 条精简 CSS 规则、零外部框架依赖，构建产物从 149 MB 精简至 **74 MB**（构建耗时 0.6s）；直接对接原版 Trilium 服务端全部原生 REST/WebSocket 接口（`/bootstrap`、`/api/setup/new-document`、`/set-password`、`/login`、`/api/tree`、`/api/notes/*`、`/api/branches/*`、`/api/notes/:id/attachments/upload`、`/api/search`、`/api/revisions/*`、`ws://acde.local/`），实测稳定 **60 FPS**（单帧 ~16.5 ms）、点击响应 < 30 ms、所有弹窗均改为页面内对话框（零 `confirm()`/`prompt()`）、0 控制台报错。
+3. **双模式前端架构（重做 60 FPS 原生 UI + 保留原版上游原生 UI 一键切换）**
+   - **为什么同时提供两套界面**：实测上游 Web 前端包含 67 份样式表（10,362 条 CSS 规则）及 CKEditor 5 + jQuery Fancytree + Bootstrap 5，在 Dopame OS 的 `libacde 1.2.3` 引擎下存在样式重算耗时高、帧率偏低的问题；同时为完整保留上游全部高级视图与原汁原味体验，本项目将两套前端同时打包并共享同一原版后端与登录态：
+     - **Dopame 原生 60 FPS 模式（默认 `/`：`index.html`、`src/app.css`、`src/app.js`）**：136 条精简 CSS 规则、零外部框架依赖，直接对接原版全部 REST/WebSocket 接口，实测稳定 **60 FPS**（单帧 ~16.5 ms）、点击响应 < 30 ms、零 `confirm()`/`prompt()`、0 控制台报错。
+     - **原版 TriliumNext `v0.108.0` 上游模式（`/classic.html`：`public/src/*`、`public/stylesheets/*`、`public/dopame-bridge.js`、`public/dopame-bridge.css`）**：完整保留上游原版页面，附加 `history.pushState/replaceState` `DataCloneError` 保护、关闭 `backdrop-filter`/长动画、消除 Bootstrap Tooltip 遮挡点击问题，并在右下角悬浮条提供一键切回 60 FPS 界面按钮。
+   - **如何切换**：
+     - 界面切换：在 Dopame 原生界面顶部栏或左侧栏点击 **`🏛️ 原版界面`** 即可进入 100% 原版 TriliumNext 上游界面；在原版界面右下角工具栏点击 **`⚡ 切回 60 FPS 界面`** 即可切回。
+     - 总管切换：调用 `acdev action trilium switch_ui_mode '{"mode":"classic"}'` 或 `'{"mode":"dopame"}'`。
 
 ## 服务
 
@@ -74,7 +81,7 @@ acdev dev
 ## 总管
 
 - **总管能操作**：界面全部采用原生 `<button>`、`<input>`、`<textarea>`、`<select>` 及规范的 `role="tree"` / `role="treeitem"` / `role="toolbar"` / `role="tablist"` / `role="dialog"` / `aria-label` 语义标注，无任何无语义 `div` 按钮或遮挡点击的浮层，可直接通过 `acdev inspect` 与语义定位走完全部 5 条核心清单。
-- **总管能调用**：在 `acde.config.jsonc` 中声明并在 `src/app.js` 中通过 `acde:actions` 注册了 **8 个**动作（每次变更自动同步刷新当前界面）：
+- **总管能调用**：在 `acde.config.jsonc` 中声明并在两套前端中均通过 `acde:actions` 注册了 **9 个**动作（每次变更自动同步刷新当前界面）：
   1. `get_status`（只读）：返回初始化状态、登录态、笔记总数与当前激活笔记 ID。
   2. `search_notes`（只读）：跨标题与正文全文检索笔记，参数 `{ query, limit? }`。
   3. `get_note`（只读）：读取指定笔记标题、正文、字数、标签、子笔记、反链与修订数，参数 `{ noteId }`。
@@ -83,6 +90,7 @@ acdev dev
   6. `get_vault_analytics`（只读）：返回知识库统计与健康分析数据。
   7. `export_markdown`（只读）：导出指定笔记/分支或整库为带 YAML Frontmatter 的 Markdown，参数 `{ noteId?, includeChildren? }`。
   8. `quick_capture`：向 `Quick Capture Inbox` 追加带时间戳条目，参数 `{ text, tag? }`。
+  9. `switch_ui_mode`：在 `dopame`（60 FPS 原生重构界面）与 `classic`（100% 原版 TriliumNext `v0.108.0` 上游界面）间切换，参数 `{ mode: "dopame" | "classic" }`。
 
   本地测试命令示例：
   ```sh
@@ -90,12 +98,15 @@ acdev dev
   acdev action trilium create_note '{"title":"AI 会议纪要","templateId":"meeting","tags":["ai"]}'
   acdev action trilium search_notes '{"query":"会议"}'
   acdev action trilium get_vault_analytics '{}'
+  acdev action trilium switch_ui_mode '{"mode":"classic"}'
+  acdev action trilium switch_ui_mode '{"mode":"dopame"}'
   ```
 
 ## 已知差异与说明
 
-- 本迁移保留 100% 原版 TriliumNext `v0.108.0` 后端引擎与数据格式，并用轻量原生三栏界面替代了在 `libacde` 下严重卡顿的上游 CKEditor/Bootstrap 前端；如使用原版桌面端打开 `$ACDE_APP_DATA/trilium-data/document.db`，数据结构完全兼容。
-- 上游可选的高级插件型笔记（如 Canvas 画板、Excalidraw、外部云 AI 供应商）不在本次核心验收清单范围内。
+- 本迁移保留 100% 原版 TriliumNext `v0.108.0` 后端引擎与数据格式，**默认进入 60 FPS Dopame 原生重构界面**以彻底消除 `libacde 1.2.3` 下的样式重算卡顿，并同时内置 **100% 原版上游界面（`/classic.html`）** 供随时一键切换使用。
+- 切换到原版上游界面时，由于上游自带 67 份样式表与 CKEditor 5/Bootstrap 5，在 `libacde 1.2.3` 渲染器中交互帧率仍明显低于 Dopame 原生模式（已通过 `dopame-bridge.css` 关闭滤镜/动效与 Tooltip 点击遮挡做最大程度优化）；日常高频使用与自动化验收建议保持默认的 Dopame 原生 60 FPS 模式。
+- 为控制应用包体积，上游原版前端的国际化文件仅保留英文（`en`）与中文（`cn`/`tw`）。
 
 ## AI 工具
 

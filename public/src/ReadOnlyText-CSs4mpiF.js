@@ -1,0 +1,1 @@
+export{n as ReadOnlyTextContent,t as default}from"./ReadOnlyText-CnmPacAw.js";
