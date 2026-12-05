@@ -17,9 +17,9 @@
   - AF_UNIX socket 连接下 `req.socket.remoteAddress` 为空，给它补了 `127.0.0.1` 防止 `express-rate-limit` 抛错。
   - 处理登录态与 Cookie：给 `trilium.sid` 补上 `Max-Age=86400` 防止跨页导航掉线，把 `/set-password`、`/login`、`/logout` 的 `302` 表单响应改成带 `Set-Cookie` 的 `200 JSON`，未勾选 Remember me 的会话在下次冷启动时清掉，关掉重开后需要重新输入密码。
   - 新增 `/api/dopame/*` 接口用于统计、Markdown 导出、自定义模板存取、笔记信息和全文检索。
-- **前端加载与样式优化**（`index.html`、`public/assets/v0.108.0/*`、`public/dopame-bridge.js`、`public/dopame-bridge.css`）
+- **前端加载与样式优化**（`index.html`、`public/trilium-bundle.css`、`public/assets/v0.108.0/*`、`public/dopame-bridge.js`、`public/dopame-bridge.css`）
   - `index.html` 直接加载上游构建产物，补了 `history.pushState/replaceState` 的 `DataCloneError` 兜底和 `/bootstrap` 冷启动重试。
-  - 上游默认加载 50 多份 CSS（约 9700 条规则），在 `libacde` 下会导致点击样式重算耗时 2~4 秒。`dopame-bridge.js` 会把当前页面用得到的规则合并到单个 `<style>`，跳过 `:has()`、`.ck-reset_all-excluded` 和不支持的 `@supports (content-visibility: hidden)`，其余样式按类名缓存并在新节点挂载时补插。改完后按钮响应在 15~20 ms 左右，切笔记约 220 ms，帧率维持在 60 FPS。
+  - 将桌面端核心 CSS 静态打包为单一 `public/trilium-bundle.css`（并同步清洗各主题及按需样式文件），展平 `@media`/`@supports` 并移除 `libacde` 下导致全页重算卡顿的 `:nth-child(... of ...)`、`:has()`、`container-type`、`backdrop-filter` 和动画规则；同时保持全部组件样式完整（不按首屏 DOM 裁剪），并由 `dopame-bridge.js` 禁用非当前配色主题表与重复内联 `<style>`。改完后全页刷新约 1.5s，日历、Note Map、Jump to、Recent changes、Options 等原版浮层与弹窗均正常渲染且响应在 20~65 ms 左右。
   - 同一脚本内顺便做了 `/logout` CSRF 头补发、核心控件的 `aria-label` 补全和 `acde:actions` 注册。
 
 ## 服务

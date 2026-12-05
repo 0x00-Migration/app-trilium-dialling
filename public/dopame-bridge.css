@@ -26,6 +26,28 @@
     pointer-events: none !important;
 }
 
+/* 去除 backdrop-filter 后给浮层补实底，避免底层文字透出 */
+:root {
+    --dropdown-backdrop-filter: none;
+    --tooltip-backdrop-filter: none;
+}
+
+.dropdown-menu,
+.right-dropdown-menu,
+.calendar-dropdown-menu,
+.dropdown-menu.show,
+.popover {
+    background: var(--menu-background-color-no-backdrop, var(--main-background-color, #ffffff)) !important;
+    background-color: var(--menu-background-color-no-backdrop, var(--main-background-color, #ffffff)) !important;
+    opacity: 1 !important;
+}
+
+.modal-content {
+    background: var(--modal-background-color, var(--main-background-color, #ffffff)) !important;
+    background-color: var(--modal-background-color, var(--main-background-color, #ffffff)) !important;
+    opacity: 1 !important;
+}
+
 /* 融入原版左侧图标栏的工具按钮 */
 .dopame-launcher-sep {
     width: 26px;

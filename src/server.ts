@@ -732,10 +732,10 @@ const origCreateServer = http.createServer.bind(http);
             };
         }
 
-        // 登录/初始化页注入桥接脚本处理表单提交
+        // 登录/初始化页注入打包样式与桥接脚本
         const pathname = urlStr.split("?")[0];
         if (req.method === "GET" && (pathname === "/login" || pathname === "/setup" || pathname === "/set-password")) {
-            const BRIDGE_INJECT = `<link rel="stylesheet" href="/dopame-bridge.css"><script type="module" src="/dopame-bridge.js"></script>`;
+            const BRIDGE_INJECT = `<link rel="stylesheet" href="/trilium-bundle.css"><link rel="stylesheet" href="/dopame-bridge.css"><script type="module" src="/dopame-bridge.js"></script>`;
             const origWriteHead = res.writeHead.bind(res);
             const origWrite = res.write.bind(res);
             const origEnd = res.end.bind(res);

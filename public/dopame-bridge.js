@@ -868,373 +868,61 @@ function installPostFormBridge() {
     }, false);
 }
 
-// 合并上游分散样式表并按当前 DOM 裁剪，未命中规则按类名延迟按需插入，避免 libacde 样式重算卡顿
-const cssOptimizer = {
-    started: false,
-    processedSheets: new WeakSet(),
-    compiledEl: null,
-    jitEl: null,
-    compiledRules: [],
-    deferredByClass: new Map(),
-    hydratedClasses: new Set(),
-    pendingAddedNodes: [],
-    hydrateTimer: null,
-    compileTimer: null,
-    themeObserver: null
-};
-
-const CSS_DEAD_SELECTOR_RE = /\bbody\.mobile\b|\bbody\.ios\b|\.share-theme\b|\.ck-powered-by|\.ck-evaluation-badge|\.ck-accessibility-help|\.ML__/;
-const CSS_ALWAYS_KEEP_RE = /\b(?:dropdown-menu|dropdown-item|modal-dialog|modal-content|modal-backdrop|context-menu|ck-balloon-panel|ck-dropdown__panel|ck-list__item|fancytree-active|fancytree-selected|fancytree-focused)\b/;
-const CSS_PSEUDO_STRIP_RE = /::?(?:before|after|hover|focus|focus-visible|focus-within|active|visited|placeholder|selection|disabled|checked|enabled|empty|first-child|last-child|only-child|nth-child\([^)]*\)|nth-of-type\([^)]*\)|scrollbar[a-z-]*)/gi;
-
-function absolutizeCssUrls(cssText, baseHref) {
-    if (!baseHref || !cssText.includes("url(")) return cssText;
-    return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (match, quote, rawUrl) => {
-        const trimmed = rawUrl.trim();
-        if (!trimmed || /^(?:data:|blob:|https?:|\/|#)/i.test(trimmed)) return match;
-        try {
-            const abs = new URL(trimmed, baseHref);
-            return `url("${abs.pathname}${abs.search}${abs.hash}")`;
-        } catch {
-            return match;
-        }
-    });
-}
-
-function cleanHeavyDeclarations(cssText) {
-    return cssText
-        .replace(/backdrop-filter\s*:[^;{}]+;?/gi, "")
-        .replace(/-webkit-backdrop-filter\s*:[^;{}]+;?/gi, "")
-        .replace(/transition(?:-[a-z]+)?\s*:[^;{}]+;?/gi, "")
-        .replace(/animation(?:-[a-z]+)?\s*:[^;{}]+;?/gi, "");
-}
-
-function isDarkModeActive() {
-    const theme = window.glob?.theme || "";
-    if (theme === "dark" || theme === "next-dark") return true;
-    if (theme === "light" || theme === "next-light") return false;
-    return Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-}
-
-function collectCurrentDomClasses() {
-    const cls = new Set();
-    for (const el of document.querySelectorAll("*")) {
-        if (el.classList && el.classList.length > 0) {
-            for (const c of el.classList) cls.add(c);
-        }
+function maintainStylesheets() {
+    if (document.body && !document.body.classList.contains("backdrop-effects-disabled")) {
+        document.body.classList.add("backdrop-effects-disabled");
     }
-    return cls;
-}
-
-function extractClassTokens(selector) {
-    const m = selector.match(/\.[a-zA-Z_-][a-zA-Z0-9_-]*/g);
-    return m ? m.map((s) => s.slice(1)) : [];
-}
-
-function compileUpstreamStylesheets(fullReset = false) {
-    if (!isDesktopWorkspaceReady()) return;
-
-    if (!cssOptimizer.compiledEl || !cssOptimizer.compiledEl.isConnected) {
-        cssOptimizer.compiledEl = document.createElement("style");
-        cssOptimizer.compiledEl.id = "dopame-compiled-css";
-        document.head.appendChild(cssOptimizer.compiledEl);
-    }
-    if (!cssOptimizer.jitEl || !cssOptimizer.jitEl.isConnected) {
-        cssOptimizer.jitEl = document.createElement("style");
-        cssOptimizer.jitEl.id = "dopame-jit-css";
-        document.head.appendChild(cssOptimizer.jitEl);
-    }
-
-    if (fullReset) {
-        cssOptimizer.processedSheets = new WeakSet();
-        cssOptimizer.compiledRules = [];
-        cssOptimizer.deferredByClass.clear();
-        cssOptimizer.hydratedClasses.clear();
-        cssOptimizer.jitEl.textContent = "";
-    }
-
-    const dark = isDarkModeActive();
-    const domClasses = collectCurrentDomClasses();
-    let addedCompiled = 0;
-
-    const processGroup = (group, baseHref, isIconPack) => {
-        let rules;
-        try {
-            rules = group.cssRules;
-        } catch {
-            return;
-        }
-        if (!rules) return;
-        for (const r of rules) {
-            if (r.type === 5) { // @font-face
-                cssOptimizer.compiledRules.push(absolutizeCssUrls(r.cssText, baseHref));
-                addedCompiled++;
-                continue;
-            }
-            if (r.type === 4) { // @media
-                const cond = (r.conditionText || "").trim();
-                const lower = cond.toLowerCase();
-                if (lower.includes("print")) continue;
-                if (lower.includes("prefers-color-scheme: dark") && !dark) continue;
-                if (lower.includes("prefers-color-scheme: light") && dark) continue;
-                if (lower.includes("max-width: 767") || lower.includes("max-width: 575")) continue;
-                if (cond && window.matchMedia) {
-                    try {
-                        if (!window.matchMedia(cond).matches) continue;
-                    } catch {
-                        // keep if media query cannot be evaluated
-                    }
-                }
-                processGroup(r, baseHref, isIconPack);
-                continue;
-            }
-            if (r.type === 12) { // @supports，跳过不支持的条件（如 content-visibility）
-                const cond = (r.conditionText || "").trim();
-                if (cond.toLowerCase().includes("content-visibility")) continue;
-                try {
-                    if (typeof CSS === "undefined" || !CSS.supports(cond)) continue;
-                } catch {
-                    continue;
-                }
-                processGroup(r, baseHref, isIconPack);
-                continue;
-            }
-            if (r.cssRules) {
-                // Skip @container / @keyframes / unknown grouping rules
-                if (r.type === 7 || r.type === 8) continue;
-                processGroup(r, baseHref, isIconPack);
-                continue;
-            }
-            if (r.type !== 1) continue; // CSSStyleRule only
-
-            const sel = r.selectorText || "";
-            if (!sel) continue;
-            if (sel.includes(":has(") || sel.includes("ck-reset_all-excluded")) continue;
-            if (CSS_DEAD_SELECTOR_RE.test(sel)) continue;
-
-            const normalizedCss = cleanHeavyDeclarations(absolutizeCssUrls(r.cssText, baseHref));
-
-            if (isIconPack) {
-                const tokens = extractClassTokens(sel);
-                const iconCls = tokens.find((t) => t.startsWith("bx") && t !== "bx") || tokens[0];
-                if (!iconCls || domClasses.has(iconCls)) {
-                    cssOptimizer.compiledRules.push(normalizedCss);
-                    addedCompiled++;
-                } else {
-                    let bucket = cssOptimizer.deferredByClass.get(iconCls);
-                    if (!bucket) {
-                        bucket = [];
-                        cssOptimizer.deferredByClass.set(iconCls, bucket);
-                    }
-                    bucket.push(normalizedCss);
-                }
-                continue;
-            }
-
-            // Always keep root/html/body/global rules or critical interactive overlays
-            const tokens = extractClassTokens(sel);
-            if (tokens.length === 0 || sel.includes(":root") || CSS_ALWAYS_KEEP_RE.test(sel)) {
-                cssOptimizer.compiledRules.push(normalizedCss);
-                addedCompiled++;
-                continue;
-            }
-
-            // Fast pre-check: if ANY class token in selector is present in DOM (or matches querySelector)
-            let matched = false;
-            for (const t of tokens) {
-                if (domClasses.has(t)) {
-                    matched = true;
-                    break;
-                }
-            }
-            if (matched) {
-                // Verify selector actually matches current DOM (with dynamic pseudo-classes stripped)
-                const stripped = sel.replace(CSS_PSEUDO_STRIP_RE, "").trim();
-                if (!stripped) {
-                    matched = true;
-                } else {
-                    try {
-                        matched = Boolean(document.querySelector(stripped));
-                    } catch {
-                        matched = true;
-                    }
-                }
-            }
-
-            if (matched) {
-                cssOptimizer.compiledRules.push(normalizedCss);
-                addedCompiled++;
-            } else {
-                // Index under its most specific (last) class token for instant JIT hydration if mounted later
-                const key = tokens[tokens.length - 1];
-                let bucket = cssOptimizer.deferredByClass.get(key);
-                if (!bucket) {
-                    bucket = [];
-                    cssOptimizer.deferredByClass.set(key, bucket);
-                }
-                bucket.push(normalizedCss);
-            }
-        }
-    };
-
-    const origLen = cssOptimizer.compiledRules.length;
-    const sheets = Array.from(document.styleSheets);
-    for (const sheet of sheets) {
-        if (cssOptimizer.processedSheets.has(sheet)) continue;
-        const owner = sheet.ownerNode;
-        if (owner === cssOptimizer.compiledEl || owner === cssOptimizer.jitEl) continue;
-        const href = sheet.href || "";
-        if (href.includes("dopame-bridge")) continue;
-
-        // Skip sheets whose CSS rules aren't accessible yet
-        try {
-            if (!sheet.cssRules) continue;
-        } catch {
+    const prefersDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+        const media = (link.getAttribute("media") || "").trim();
+        if (media.includes("prefers-color-scheme: dark")) {
+            link.disabled = !prefersDark;
             continue;
         }
-
-        cssOptimizer.processedSheets.add(sheet);
-
-        // Skip inactive light/dark theme-next sheet
-        if (href.includes("theme-next-dark") && !dark) {
-            sheet.disabled = true;
+        if (media.includes("prefers-color-scheme: light")) {
+            link.disabled = prefersDark;
             continue;
         }
-        if (href.includes("theme-next-light") && dark) {
-            sheet.disabled = true;
-            continue;
-        }
-
-        const isIconPack = href.includes("icon-packs.css");
-        processGroup(sheet, href || window.location.href, isIconPack);
-        sheet.disabled = true;
-    }
-
-    if (fullReset || origLen === 0) {
-        if (addedCompiled > 0 || fullReset) {
-            cssOptimizer.compiledEl.textContent = cssOptimizer.compiledRules.join("\n");
-        }
-    } else if (addedCompiled > 0 && cssOptimizer.compiledEl.sheet) {
-        // Incrementally append new rules without re-parsing the entire stylesheet
-        const targetSheet = cssOptimizer.compiledEl.sheet;
-        for (let i = origLen; i < cssOptimizer.compiledRules.length; i++) {
-            try {
-                targetSheet.insertRule(cssOptimizer.compiledRules[i], targetSheet.cssRules.length);
-            } catch {
-                // skip uninsertable rule
+        try {
+            if (link.sheet && link.sheet.cssRules && link.sheet.cssRules.length === 0) {
+                link.disabled = true;
             }
+        } catch {
+            // cross-origin or pending stylesheet
         }
     }
-}
-
-function flushJitHydration() {
-    cssOptimizer.hydrateTimer = null;
-    if (!cssOptimizer.jitEl || cssOptimizer.deferredByClass.size === 0) {
-        cssOptimizer.pendingAddedNodes.length = 0;
-        return;
-    }
-    const nodes = cssOptimizer.pendingAddedNodes.splice(0);
-    const toAppend = [];
-
-    const inspectEl = (el) => {
-        if (!el || el.nodeType !== 1) return;
-        if (el.classList && el.classList.length > 0) {
-            for (const c of el.classList) {
-                if (cssOptimizer.hydratedClasses.has(c)) continue;
-                const bucket = cssOptimizer.deferredByClass.get(c);
-                if (bucket) {
-                    cssOptimizer.hydratedClasses.add(c);
-                    cssOptimizer.deferredByClass.delete(c);
-                    // Cap single-class burst so a rare widget never bloats total active rules
-                    for (let i = 0; i < Math.min(bucket.length, 40); i++) {
-                        toAppend.push(bucket[i]);
-                    }
-                }
-            }
-        }
-    };
-
-    for (const n of nodes) {
-        if (!n || n.nodeType !== 1) continue;
-        inspectEl(n);
-        if (n.querySelectorAll) {
-            for (const child of n.querySelectorAll("[class]")) inspectEl(child);
+    const seenInline = new Set();
+    for (const st of document.querySelectorAll("style")) {
+        const txt = (st.textContent || "").trim();
+        if (!txt) continue;
+        if (seenInline.has(txt)) {
+            st.disabled = true;
+        } else {
+            seenInline.add(txt);
+            if (st.disabled) st.disabled = false;
         }
     }
-
-    if (toAppend.length > 0 && cssOptimizer.jitEl.sheet) {
-        const jitSheet = cssOptimizer.jitEl.sheet;
-        const maxJitRules = 650;
-        for (const ruleCss of toAppend) {
-            if (jitSheet.cssRules.length >= maxJitRules && !ruleCss.includes(".bx")) break;
-            try {
-                jitSheet.insertRule(ruleCss, jitSheet.cssRules.length);
-            } catch {
-                // ignore invalid rule
-            }
-        }
-    }
-}
-
-function scheduleCssCompile(fullReset = false, delayMs = 200) {
-    clearTimeout(cssOptimizer.compileTimer);
-    cssOptimizer.compileTimer = setTimeout(() => compileUpstreamStylesheets(fullReset), delayMs);
-}
-
-function startCssOptimizer() {
-    if (cssOptimizer.started || !isDesktopWorkspaceReady()) return;
-    cssOptimizer.started = true;
-
-    // Initial compile after lazy desktop CSS chunks settle
-    scheduleCssCompile(false, 600);
-    // Catch any late-loaded lazy sheets (~2.5s after boot)
-    setTimeout(() => compileUpstreamStylesheets(false), 2500);
-
-    // Watch <head> for dynamically loaded Vite CSS chunks or theme switches
-    const headObs = new MutationObserver((mutations) => {
-        let sawThemeChange = false;
-        let sawNewSheet = false;
-        for (const m of mutations) {
-            for (const n of m.addedNodes) {
-                if (n.nodeType !== 1) continue;
-                if (n === cssOptimizer.compiledEl || n === cssOptimizer.jitEl) continue;
-                if (n.tagName === "LINK" && n.rel === "stylesheet") {
-                    if (n.hasAttribute("data-theme-stylesheet") || (n.href || "").includes("theme-")) {
-                        sawThemeChange = true;
-                    } else {
-                        sawNewSheet = true;
-                    }
-                    n.addEventListener("load", () => scheduleCssCompile(sawThemeChange, 120), { once: true });
-                } else if (n.tagName === "STYLE") {
-                    sawNewSheet = true;
-                }
-            }
-        }
-        if (sawThemeChange) scheduleCssCompile(true, 250);
-        else if (sawNewSheet) scheduleCssCompile(false, 200);
-    });
-    headObs.observe(document.head, { childList: true });
-
-    // Watch newly added DOM subtrees for JIT rule hydration (<1ms)
-    const domObs = new MutationObserver((mutations) => {
-        if (cssOptimizer.deferredByClass.size === 0) return;
-        for (const m of mutations) {
-            for (const n of m.addedNodes) {
-                if (n.nodeType === 1) cssOptimizer.pendingAddedNodes.push(n);
-            }
-        }
-        if (cssOptimizer.pendingAddedNodes.length > 0 && !cssOptimizer.hydrateTimer) {
-            cssOptimizer.hydrateTimer = setTimeout(flushJitHydration, 350);
-        }
-    });
-    domObs.observe(document.body || document.documentElement, { childList: true, subtree: true });
 }
 
 function init() {
     installPostFormBridge();
     registerAcdeActions();
+    maintainStylesheets();
+    if (window.matchMedia) {
+        try {
+            const mq = window.matchMedia("(prefers-color-scheme: dark)");
+            if (mq.addEventListener) mq.addEventListener("change", maintainStylesheets);
+        } catch {
+            // ignore
+        }
+    }
+    const headObserver = new MutationObserver(() => {
+        setTimeout(maintainStylesheets, 50);
+    });
+    if (document.head) {
+        headObserver.observe(document.head, { childList: true });
+    }
     mountDock();
-    startCssOptimizer();
     applySemanticLabels();
     window.addEventListener("hashchange", () => setTimeout(applySemanticLabels, 300));
     let labelTimer = null;
@@ -1243,13 +931,13 @@ function init() {
         labelTimer = setTimeout(() => {
             labelTimer = null;
             mountDock();
-            startCssOptimizer();
+            maintainStylesheets();
             applySemanticLabels();
         }, 600);
     });
     observer.observe(document.body || document.documentElement, { childList: true });
-    setTimeout(() => { mountDock(); startCssOptimizer(); }, 800);
-    setInterval(() => { mountDock(); startCssOptimizer(); }, 1500);
+    setTimeout(() => { mountDock(); maintainStylesheets(); }, 800);
+    setInterval(() => { mountDock(); }, 1500);
 }
 
 if (document.readyState === "loading") {

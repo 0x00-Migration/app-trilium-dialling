@@ -1,1 +1,3 @@
-.modal.geo-map-properties-dialog .geo-map-corner input{width:8em}.modal.geo-map-properties-dialog .geo-map-corner input.form-control+input{margin-inline-start:.5em}.modal.geo-map-properties-dialog .geo-map-image-notice,.modal.geo-map-properties-dialog .geo-map-coordinates-error,.modal.geo-map-properties-dialog .geo-map-tiles-url-error{margin:0}
+.modal.geo-map-properties-dialog .geo-map-corner input{width:8em}
+.modal.geo-map-properties-dialog .geo-map-corner input.form-control+input{margin-inline-start:.5em}
+.modal.geo-map-properties-dialog .geo-map-image-notice,.modal.geo-map-properties-dialog .geo-map-coordinates-error,.modal.geo-map-properties-dialog .geo-map-tiles-url-error{margin:0}

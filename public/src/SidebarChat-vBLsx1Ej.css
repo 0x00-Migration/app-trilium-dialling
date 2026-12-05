@@ -1,1 +1,15 @@
-.sidebar-chat-container{flex-direction:column;flex:1;min-height:0;display:flex;overflow:hidden}.sidebar-chat-container .llm-chat-input-form,.sidebar-chat-container .llm-chat-no-provider{flex-shrink:0;margin:0 8px 8px;font-size:.9em}.sidebar-chat-messages{--scroll-fade-top:20px;padding:.5rem;padding-top:calc(var(--scroll-fade-top) + .25rem);flex-direction:column;gap:.5rem;display:flex}.sidebar-chat-messages .llm-chat-message-wrapper{max-width:100%;margin-top:0}.sidebar-chat-messages .llm-chat-message{padding:.5rem .75rem;font-size:.9rem}.sidebar-chat-messages .llm-chat-tool-activity{max-width:100%;margin-bottom:0;padding:.375rem .75rem;font-size:.85rem}#sidebar-chat .card-body{padding:0;overflow:hidden}.sidebar-chat-messages .llm-chat-markdown{font-size:.9rem;line-height:1.5}.sidebar-chat-messages .llm-chat-markdown pre{padding:.5rem;font-size:.8rem}.sidebar-chat-messages .llm-chat-markdown code{font-size:.85em}.sidebar-chat-history-item.dropdown-item{align-items:center;gap:.25rem;display:flex}.sidebar-chat-history-item-content{flex-direction:column;flex:1;min-width:0;display:flex}.sidebar-chat-history-delete{flex-shrink:0}.sidebar-chat-history-item-content span,.sidebar-chat-history-item-content strong{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.sidebar-chat-history-date{color:var(--muted-text-color);margin-top:.125rem;font-size:.75rem}
+.sidebar-chat-container{flex-direction:column;flex:1;min-height:0;display:flex;overflow:hidden}
+.sidebar-chat-container .llm-chat-input-form,.sidebar-chat-container .llm-chat-no-provider{flex-shrink:0;margin:0 8px 8px;font-size:.9em}
+.sidebar-chat-messages{--scroll-fade-top:20px;padding:.5rem;padding-top:calc(var(--scroll-fade-top) + .25rem);flex-direction:column;gap:.5rem;display:flex}
+.sidebar-chat-messages .llm-chat-message-wrapper{max-width:100%;margin-top:0}
+.sidebar-chat-messages .llm-chat-message{padding:.5rem .75rem;font-size:.9rem}
+.sidebar-chat-messages .llm-chat-tool-activity{max-width:100%;margin-bottom:0;padding:.375rem .75rem;font-size:.85rem}
+#sidebar-chat .card-body{padding:0;overflow:hidden}
+.sidebar-chat-messages .llm-chat-markdown{font-size:.9rem;line-height:1.5}
+.sidebar-chat-messages .llm-chat-markdown pre{padding:.5rem;font-size:.8rem}
+.sidebar-chat-messages .llm-chat-markdown code{font-size:.85em}
+.sidebar-chat-history-item.dropdown-item{align-items:center;gap:.25rem;display:flex}
+.sidebar-chat-history-item-content{flex-direction:column;flex:1;min-width:0;display:flex}
+.sidebar-chat-history-delete{flex-shrink:0}
+.sidebar-chat-history-item-content span,.sidebar-chat-history-item-content strong{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.sidebar-chat-history-date{color:var(--muted-text-color);margin-top:.125rem;font-size:.75rem}

@@ -1,1 +1,1 @@
-.search-result-widget{flex-grow:100000;flex-shrink:100000;contain:none!important}.search-result-widget .note-list-wrapper{margin-inline:var(--content-margin-inline)}.note-split.type-search .scrolling-container{flex-direction:column;display:flex}.search-result-widget:has(>.note-list-widget.full-height){flex-direction:column;min-height:0;display:flex}.search-result-widget:has(>.note-list-widget.full-height)>.note-list-widget.full-height{flex-grow:1;min-height:0;overflow:hidden}
+/* bundled in trilium-bundle.css */
