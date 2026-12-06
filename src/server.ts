@@ -61,7 +61,7 @@ interface NoteTemplate {
     builtin?: boolean;
 }
 
-const BUILTIN_TEMPLATES: NoteTemplate[] = [
+const BUILTIN_TEMPLATES_ZH: NoteTemplate[] = [
     {
         id: "meeting",
         name: "会议纪要",
@@ -108,6 +108,58 @@ const BUILTIN_TEMPLATES: NoteTemplate[] = [
         content: `<h2>今日重点 ({{date}})</h2><ol><li>任务 1</li><li>任务 2</li><li>任务 3</li></ol><h2>随手记</h2><p></p><h2>复盘</h2><ul><li><strong>进展顺利的部分</strong>：</li><li><strong>待改进的部分</strong>：</li></ul>`
     }
 ];
+
+const BUILTIN_TEMPLATES_EN: NoteTemplate[] = [
+    {
+        id: "meeting",
+        name: "Meeting Notes",
+        category: "Work",
+        description: "Agenda, attendees, decisions, and action items",
+        tags: ["meeting", "work"],
+        builtin: true,
+        content: `<h2>Overview</h2><ul><li><strong>Date</strong>: {{date}}</li><li><strong>Attendees</strong>:</li><li><strong>Topic</strong>: {{title}}</li></ul><h2>Agenda</h2><ol><li>Topic 1:</li><li>Topic 2:</li></ol><h2>Decisions</h2><ul><li>Decision 1:</li></ul><h2>Action Items</h2><ul><li>[ ] Owner - Task - Due date</li></ul>`
+    },
+    {
+        id: "cornell",
+        name: "Cornell Notes",
+        category: "Study",
+        description: "Cue questions, main notes, and bottom summary",
+        tags: ["study", "cornell"],
+        builtin: true,
+        content: `<h2>Cue Questions</h2><ul><li>What is the core concept?</li><li>What problem does it solve?</li></ul><h2>Notes</h2><p>Write main ideas, code examples, and derivations here.</p><h2>Summary</h2><blockquote><p>Summarize the key takeaways in a few sentences ({{date}}).</p></blockquote>`
+    },
+    {
+        id: "weekly",
+        name: "Weekly Report",
+        category: "Work",
+        description: "Completed, in progress, blockers, and next week",
+        tags: ["weekly", "report"],
+        builtin: true,
+        content: `<h2>Completed ({{date}})</h2><ul><li>Item 1</li><li>Item 2</li></ul><h2>In Progress</h2><ul><li>Current progress notes</li></ul><h2>Risks &amp; Blockers</h2><ul><li>Issues needing coordination</li></ul><h2>Next Week</h2><ul><li>Plan 1</li><li>Plan 2</li></ul>`
+    },
+    {
+        id: "adr",
+        name: "Architecture Decision Record (ADR)",
+        category: "Engineering",
+        description: "Context, options considered, decision, and consequences",
+        tags: ["adr", "architecture"],
+        builtin: true,
+        content: `<h2>Status</h2><p><strong>Proposed / Accepted</strong> · {{date}}</p><h2>Context</h2><p>Describe the technical or product background motivating this decision.</p><h2>Decision</h2><p>State the chosen approach and rationale.</p><h2>Alternatives</h2><ul><li><strong>Option A</strong>: Pros / Cons</li><li><strong>Option B</strong>: Pros / Cons</li></ul><h2>Consequences</h2><ul><li>Expected benefits:</li><li>Trade-offs:</li></ul>`
+    },
+    {
+        id: "daily",
+        name: "Daily Review",
+        category: "Daily",
+        description: "Top priorities, quick log, and daily reflection",
+        tags: ["daily", "journal"],
+        builtin: true,
+        content: `<h2>Top Priorities ({{date}})</h2><ol><li>Task 1</li><li>Task 2</li><li>Task 3</li></ol><h2>Log</h2><p></p><h2>Reflection</h2><ul><li><strong>What went well</strong>:</li><li><strong>What to improve</strong>:</li></ul>`
+    }
+];
+
+function getBuiltinTemplates(lang: string): NoteTemplate[] {
+    return lang === "zh" ? BUILTIN_TEMPLATES_ZH : BUILTIN_TEMPLATES_EN;
+}
 
 function getDocumentDbPath(): string {
     return path.join(TRILIUM_DATA_DIR, "document.db");
@@ -466,10 +518,11 @@ async function handleDopameApi(req: http.IncomingMessage, res: http.ServerRespon
     }
 
     if (pathname === "/api/dopame/templates" && req.method === "GET") {
+        const lang = (url.searchParams.get("lang") || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
         const custom = loadCustomTemplates();
         sendJson(res, 200, {
             ok: true,
-            templates: [...BUILTIN_TEMPLATES, ...custom]
+            templates: [...getBuiltinTemplates(lang), ...custom]
         });
         return true;
     }
