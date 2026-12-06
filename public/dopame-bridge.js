@@ -1207,11 +1207,11 @@ function installHiddenForceGraphGate() {
     };
 }
 
-// 运行期无损样式合并器：将零散样式表合并为单表 + 静态主题变量内联 + 无上限 O(1) 按需激活
+// 运行期无损样式合并器：将零散样式表合并为单表 + 静态主题变量内联 + 批量零重排按需激活
 const PREWARMED_CLASSES = [
     "modal", "modal-dialog", "modal-content", "modal-header", "modal-body", "modal-footer",
     "modal-title", "modal-backdrop", "modal-lg", "modal-xl", "modal-sm", "modal-dialog-scrollable",
-    "modal-dialog-centered", "btn-close", "fade", "show", "modal-open",
+    "modal-dialog-centered", "btn-close", "show", "modal-open",
     "dropdown", "dropdown-menu", "dropdown-item", "dropdown-divider", "dropdown-header",
     "dropdown-toggle", "right-dropdown-menu", "popover", "popover-body", "popover-header",
     "calendar-dropdown-widget", "calendar-dropdown-menu", "calendar-header", "calendar-body",
@@ -1224,28 +1224,30 @@ const PREWARMED_CLASSES = [
     "options-dialog", "options-section", "options-sidebar", "options-content",
     "tn-card", "tn-card-body", "tn-card-section", "tn-card-option", "tn-card-option-label",
     "tn-card-option-title", "tn-card-description",
-    "nav", "nav-tabs", "nav-pills", "nav-link", "nav-item", "tab-content", "tab-pane",
-    "form-control", "form-select", "form-check", "form-check-input", "form-check-label",
-    "form-label", "form-switch", "input-group", "input-group-text",
-    "alert", "alert-info", "alert-warning", "alert-danger", "badge", "list-group", "list-group-item",
-    "note-detail-note-map", "note-map-container", "force-graph-container",
-    "note-book-content", "note-book-card", "tn-note-card",
-    "ck-focused", "ck-blurred", "ck-on", "ck-off", "ck-disabled", "ck-selected", "ck-widget_selected",
+    "nav-tabs", "nav-pills", "nav-link", "nav-item",
+    "note-detail", "note-detail-text", "note-detail-printable", "note-detail-note-map",
+    "note-map-container", "force-graph-container",
+    "note-book-content", "note-book-card", "tn-note-card", "note-list", "card",
+    "breadcrumb", "breadcrumb-separator", "status-bar", "status-bar-main-row", "toc",
+    "icon-action", "tn-tool-button", "btn-group",
+    "ck", "ck-editor", "ck-editor__editable", "ck-editor__main", "ck-content", "ck-toolbar",
+    "ck-toolbar__items", "ck-button", "ck-button__label", "ck-dropdown", "ck-dropdown__button",
+    "ck-dropdown__panel", "ck-list", "ck-list__item", "ck-balloon-panel", "ck-labeled-field-view",
+    "ck-reset", "ck-reset_all", "ck-icon", "ck-focused", "ck-blurred", "ck-on", "ck-off",
+    "ck-disabled", "ck-selected", "ck-widget_selected",
     "fancytree-active", "fancytree-focused", "fancytree-expanded", "fancytree-selected",
-    "active", "selected", "open", "visible", "disabled", "collapsed", "expanded", "with-hue"
+    "with-hue"
 ];
 
 const KEEP_ROOT_VAR_EXACT = new Set([
     "--root-background", "--main-background-color", "--main-text-color", "--main-border-color",
-    "--main-font-family", "--main-font-size", "--accented-background-color", "--more-accented-background-color",
+    "--main-font-family", "--main-font-size", "--accented-background-color",
     "--muted-text-color", "--link-color", "--button-background-color", "--button-border-color",
-    "--button-text-color", "--input-background-color", "--input-text-color",
-    "--active-item-background-color", "--active-item-text-color", "--launcher-pane-text-color",
-    "--launcher-pane-background-color", "--left-pane-background-color", "--left-pane-text-color",
-    "--menu-background-color", "--menu-background-color-no-backdrop", "--menu-text-color",
-    "--modal-background-color", "--dropdown-backdrop-filter", "--tooltip-backdrop-filter",
+    "--input-background-color", "--active-item-background-color", "--launcher-pane-text-color",
+    "--menu-background-color-no-backdrop", "--modal-background-color",
+    "--dropdown-backdrop-filter", "--tooltip-backdrop-filter",
     "--theme-style", "--theme-style-auto", "--tab-note-icons", "--mobile-toolbar-gap",
-    "--mermaid-theme", "--bs-body-color", "--bs-body-bg"
+    "--mermaid-theme"
 ]);
 
 const KEEP_ROOT_VAR_PREFIXES = [
@@ -1368,9 +1370,11 @@ const cssRuntime = {
     initialized: false,
     unifiedEl: null,
     jitEl: null,
+    jitRuleTexts: [],
     knownClasses: new Set(),
     waitingByClass: new Map(),
     prunedRootVars: new Map(),
+    nonRootDefinedVars: new Set(),
     safeInlineMap: new Map(),
     pendingJitRules: [],
     jitFlushScheduled: false,
@@ -1426,7 +1430,7 @@ function flushJitRules() {
     if (batch.length === 0 || !cssRuntime.jitEl || !cssRuntime.jitEl.sheet) return;
     const sheet = cssRuntime.jitEl.sheet;
 
-    // 若新激活规则引用了被剪裁的 :root 变量，自动按需补齐
+    // 若新激活规则引用了被剪裁的动态 :root 变量，自动按需补齐
     const neededVars = [];
     if (cssRuntime.prunedRootVars.size > 0) {
         const varRe = /var\(\s*(--[a-zA-Z0-9_-]+)/g;
@@ -1448,14 +1452,29 @@ function flushJitRules() {
         while (queue.length > 0) scanVars(queue.pop());
     }
 
+    // 始终保持单表 #dopame-jit-css：大批次一次重写 textContent，小批次直接 insertRule，绝不产生数十个碎片样式表
+    if (batch.length > 8) {
+        if (neededVars.length > 0) {
+            cssRuntime.jitRuleTexts.unshift(`:root{${neededVars.join(";")}}`);
+        }
+        for (let i = 0; i < batch.length; i++) {
+            cssRuntime.jitRuleTexts.push(batch[i]);
+        }
+        cssRuntime.jitEl.textContent = cssRuntime.jitRuleTexts.join("\n");
+        return;
+    }
+
     if (neededVars.length > 0) {
+        const rootRule = `:root{${neededVars.join(";")}}`;
+        cssRuntime.jitRuleTexts.unshift(rootRule);
         try {
-            sheet.insertRule(`:root{${neededVars.join(";")}}`, 0);
+            sheet.insertRule(rootRule, 0);
         } catch {
             // ignore
         }
     }
     for (let i = 0; i < batch.length; i++) {
+        cssRuntime.jitRuleTexts.push(batch[i]);
         try {
             sheet.insertRule(batch[i], sheet.cssRules.length);
         } catch {
@@ -1561,9 +1580,23 @@ function shouldSkipConsolidateSheet(sheet) {
     if (!owner) return true;
     if (owner === cssRuntime.unifiedEl || owner === cssRuntime.jitEl) return true;
     if (owner.id === "dopame-all-icons-link") return true;
+    if (owner.dataset && owner.dataset.dopameJit === "1") return true;
     const href = sheet.href || "";
     if (href.includes("dopame-bridge.css")) return true;
     if (owner.tagName === "LINK" && isThemeMediaMismatch(owner)) return true;
+    // 跳过 Trilium 运行期动态改写位置的标签页/编辑器内联 <style>（不破坏 tab 定位与 CodeMirror style-mod）
+    if (owner.tagName === "STYLE" && !owner.id) {
+        try {
+            const rules = sheet.cssRules;
+            if (!rules || rules.length === 0) return true;
+            const firstText = rules[0] ? rules[0].cssText : "";
+            if (firstText.includes(".note-tab") || firstText.includes(".tab-row-") || firstText.includes(".cm-")) {
+                return true;
+            }
+        } catch {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -1604,25 +1637,24 @@ function rebuildUnifiedStylesheets() {
     // 2. 收集所有源样式表的规则（即使之前被我们 disable 了，cssRules 依然完整可读）
     const rawNormalRules = []; // { sel, body }
     const whereRootDefs = new Map();
+    const htmlRootDefs = new Map();
     const rootDefs = new Map();
+    const htmlColonRootDefs = new Map();
     const nonRootDefinedVars = new Set();
     const fontFaces = [];
     const seenFontFaces = new Set();
     const sourceSheets = [];
     const varDefRe = /(--[a-zA-Z0-9_-]+)\s*:/g;
+    const hasBsThemeAttr = Boolean(document.querySelector("[data-bs-theme]"));
+    const isDarkBody = Boolean(document.body && document.body.classList.contains("dark-theme"));
+    const backdropDisabled = Boolean(document.body && document.body.classList.contains("backdrop-effects-disabled"));
 
     for (const sheet of Array.from(document.styleSheets)) {
         if (shouldSkipConsolidateSheet(sheet)) continue;
         if (sheet.disabled && !cssRuntime.absorbedSheets.has(sheet)) continue;
         let cssRules;
         try { cssRules = sheet.cssRules; } catch { continue; }
-        if (!cssRules || cssRules.length === 0) {
-            if (sheet.ownerNode && sheet.ownerNode.tagName === "STYLE") {
-                if (!sheet.disabled) sheet.disabled = true;
-                cssRuntime.absorbedSheets.add(sheet);
-            }
-            continue;
-        }
+        if (!cssRules || cssRules.length === 0) continue;
         sourceSheets.push(sheet);
         const sheetHref = sheet.href || window.location.href;
 
@@ -1652,21 +1684,43 @@ function rebuildUnifiedStylesheets() {
                     .filter((s) => s !== ":host" && !s.startsWith(":host("));
                 if (sels.length === 0) continue;
 
-                const rootOnlySels = sels.filter((s) => s === ":root" || s === ":where(:root)");
-                const nonRootSels = sels.filter((s) => s !== ":root" && s !== ":where(:root)");
+                const isRootSel = (s) => s === ":root" || s === ":where(:root)" || s === "html" || s === "html:root";
+                const rootOnlySels = sels.filter(isRootSel);
+                const nonRootSels = sels.filter((s) => !isRootSel(s));
 
                 if (rootOnlySels.length > 0) {
-                    const target = rootOnlySels.includes(":root") ? rootDefs : whereRootDefs;
                     const decls = splitCssTopLevel(body, ";");
+                    const nonVarHtmlDecls = [];
+                    const hasHtmlColonRoot = rootOnlySels.includes("html:root");
+                    const hasRoot = rootOnlySels.includes(":root");
+                    const hasHtml = rootOnlySels.includes("html");
+                    const target = hasHtmlColonRoot ? htmlColonRootDefs : (hasRoot ? rootDefs : (hasHtml ? htmlRootDefs : whereRootDefs));
                     for (let d = 0; d < decls.length; d++) {
                         const col = decls[d].indexOf(":");
                         if (col < 0) continue;
                         const k = decls[d].slice(0, col).trim();
                         const v = decls[d].slice(col + 1).trim();
-                        if (k && v !== "") target.set(k, v);
+                        if (!k || v === "") continue;
+                        if (k.startsWith("--") || hasRoot || hasHtmlColonRoot || !hasHtml) {
+                            target.set(k, v);
+                        } else {
+                            nonVarHtmlDecls.push(`${k}:${v}`);
+                        }
+                    }
+                    if (hasHtml && nonVarHtmlDecls.length > 0) {
+                        rawNormalRules.push({ sel: "html", body: nonVarHtmlDecls.join(";") });
                     }
                 }
                 if (nonRootSels.length === 0) continue;
+
+                // 过滤当前主题下绝不命中的死分支（[data-bs-theme] / 非暗黑时的 body.dark-theme / background-effects）
+                const effectiveNonRoot = nonRootSels.filter((s) => {
+                    if (!hasBsThemeAttr && s.includes("data-bs-theme")) return false;
+                    if (!isDarkBody && s.includes("body.dark-theme")) return false;
+                    if (backdropDisabled && s.includes(".background-effects") && !s.includes(":not(.background-effects)")) return false;
+                    return true;
+                });
+                if (effectiveNonRoot.length === 0) continue;
 
                 // 记录非 :root 规则里覆盖过的自定义属性，避免错误内联
                 if (body.includes("--")) {
@@ -1676,8 +1730,8 @@ function rebuildUnifiedStylesheets() {
                         nonRootDefinedVars.add(m[1]);
                     }
                 }
-                for (let s = 0; s < nonRootSels.length; s++) {
-                    rawNormalRules.push({ sel: nonRootSels[s], body });
+                for (let s = 0; s < effectiveNonRoot.length; s++) {
+                    rawNormalRules.push({ sel: effectiveNonRoot[s], body });
                 }
             }
         }
@@ -1685,8 +1739,8 @@ function rebuildUnifiedStylesheets() {
 
     if (sourceSheets.length === 0) return;
 
-    // 3. 合并 :root 变量并构建当前主题的安全静态内联表
-    const allRootVars = new Map([...whereRootDefs, ...rootDefs]);
+    // 3. 按 CSS 优先级 (:where(:root) < html < :root < html:root) 合并并构建当前主题的安全静态内联表
+    const allRootVars = new Map([...whereRootDefs, ...htmlRootDefs, ...rootDefs, ...htmlColonRootDefs]);
     const safeMap = new Map();
     for (const [k, v] of allRootVars) {
         if (!k.startsWith("--")) continue;
@@ -1711,9 +1765,11 @@ function rebuildUnifiedStylesheets() {
     }
 
     // 4. 重置运行期状态并分拣活跃规则 / 延迟规则
+    cssRuntime.jitRuleTexts = [];
     cssRuntime.knownClasses = known;
     cssRuntime.waitingByClass = new Map();
     cssRuntime.safeInlineMap = safeMap;
+    cssRuntime.nonRootDefinedVars = nonRootDefinedVars;
     cssRuntime.prunedRootVars = new Map();
     cssRuntime.pendingJitRules = [];
 
@@ -1809,11 +1865,11 @@ function absorbLateSheet(sheet) {
     if (shouldSkipConsolidateSheet(sheet)) return;
     let cssRules;
     try { cssRules = sheet.cssRules; } catch { return; }
-    if (!cssRules || cssRules.length === 0) {
-        if (sheet.ownerNode && sheet.ownerNode.tagName === "STYLE") {
-            cssRuntime.absorbedSheets.add(sheet);
-            sheet.disabled = true;
-        }
+    if (!cssRules || cssRules.length === 0) return;
+    // 若晚加载样式表体量较大或含 :root 变量定义（如主题/插件重载），直接触发单表重建以避免污染 JIT 表
+    if (cssRules.length > 60) {
+        cssRuntime.absorbedSheets.add(sheet);
+        scheduleStylesheetRebuild(40);
         return;
     }
     cssRuntime.absorbedSheets.add(sheet);
@@ -1852,10 +1908,18 @@ function absorbLateSheet(sheet) {
 
 function ensureDomClassObserver() {
     if (cssRuntime.domObserver || !document.body) return;
+    let lastDarkBody = document.body.classList.contains("dark-theme");
     cssRuntime.domObserver = new MutationObserver((muts) => {
         for (let i = 0; i < muts.length; i++) {
             const m = muts[i];
             if (m.type === "attributes") {
+                if (m.target === document.body) {
+                    const nowDark = document.body.classList.contains("dark-theme");
+                    if (nowDark !== lastDarkBody) {
+                        lastDarkBody = nowDark;
+                        scheduleStylesheetRebuild(60);
+                    }
+                }
                 const attr = m.target && m.target.getAttribute ? m.target.getAttribute("class") : null;
                 if (attr) {
                     const parts = attr.trim().split(/\s+/);
@@ -1938,10 +2002,143 @@ function installLocaleSyncHook() {
     };
 }
 
+function installFluencyTransitions() {
+    if (window.__dopameFluencyInstalled) return;
+    window.__dopameFluencyInstalled = true;
+
+    let navBarDelayTimer = null;
+    let navBarFinishTimer = null;
+    let navBarActive = false;
+    let optNode = null;
+    let optClearTimer = null;
+    let paneEnterTimer = null;
+    let hashFallbackTimer = null;
+    let lastAnimatedNoteId = "";
+
+    function ensureNavBar() {
+        const center = document.getElementById("center-pane");
+        if (!center) return null;
+        let bar = document.getElementById("dopame-nav-bar");
+        if (!bar) {
+            bar = document.createElement("div");
+            bar.id = "dopame-nav-bar";
+            bar.setAttribute("aria-hidden", "true");
+            center.appendChild(bar);
+        } else if (bar.parentNode !== center) {
+            center.appendChild(bar);
+        }
+        return bar;
+    }
+
+    function clearOptimisticNode() {
+        clearTimeout(optClearTimer);
+        optClearTimer = null;
+        if (optNode) {
+            optNode.classList.remove("dopame-optimistic-active");
+            optNode = null;
+        }
+    }
+
+    function startNavProgress() {
+        clearTimeout(navBarDelayTimer);
+        clearTimeout(navBarFinishTimer);
+        // 仅在切换耗时超过 100ms 时显示顶部细线进度条，瞬间切页不闪烁
+        navBarDelayTimer = setTimeout(() => {
+            navBarDelayTimer = null;
+            const bar = ensureNavBar();
+            if (!bar) return;
+            navBarActive = true;
+            bar.classList.remove("finishing");
+            bar.classList.add("loading");
+        }, 100);
+    }
+
+    function finishNavProgress() {
+        clearTimeout(navBarDelayTimer);
+        navBarDelayTimer = null;
+        if (!navBarActive) return;
+        navBarActive = false;
+        const bar = document.getElementById("dopame-nav-bar");
+        if (!bar) return;
+        bar.classList.remove("loading");
+        bar.classList.add("finishing");
+        clearTimeout(navBarFinishTimer);
+        navBarFinishTimer = setTimeout(() => {
+            navBarFinishTimer = null;
+            bar.classList.remove("finishing");
+        }, 260);
+    }
+
+    function triggerPaneEnter() {
+        clearTimeout(hashFallbackTimer);
+        hashFallbackTimer = null;
+        const noteId = getActiveNoteIdFromHash();
+        if (!noteId || noteId === lastAnimatedNoteId) return;
+        lastAnimatedNoteId = noteId;
+        clearOptimisticNode();
+        finishNavProgress();
+
+        const activeSplit = document.querySelector(".note-split:not(.hidden-ext):not(.hidden-int)");
+        const target = activeSplit
+            ? (activeSplit.querySelector(".scrolling-container") || activeSplit.querySelector(".note-detail-printable") || activeSplit)
+            : null;
+        if (!target) return;
+
+        clearTimeout(paneEnterTimer);
+        target.classList.remove("dopame-pane-enter");
+        requestAnimationFrame(() => {
+            target.classList.add("dopame-pane-enter");
+            paneEnterTimer = setTimeout(() => {
+                paneEnterTimer = null;
+                target.classList.remove("dopame-pane-enter");
+            }, 165);
+        });
+    }
+
+    // 0ms 乐观响应：点击左侧笔记树或标签页时立即给出高亮反馈
+    document.addEventListener("pointerdown", (e) => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest(".fancytree-expander")) return;
+        const node = t.closest(".fancytree-node");
+        if (node && !node.classList.contains("fancytree-active")) {
+            clearOptimisticNode();
+            optNode = node;
+            node.classList.add("dopame-optimistic-active");
+            optClearTimer = setTimeout(clearOptimisticNode, 420);
+            startNavProgress();
+            return;
+        }
+        const tab = t.closest(".note-tab");
+        if (tab && !tab.hasAttribute("active") && !t.closest(".note-tab-close")) {
+            startNavProgress();
+        }
+    }, { capture: true, passive: true });
+
+    window.addEventListener("hashchange", () => {
+        startNavProgress();
+        clearTimeout(hashFallbackTimer);
+        // 若两篇笔记同名导致 <title> 不变，110ms 后兜底触发单次入场过渡
+        hashFallbackTimer = setTimeout(() => {
+            hashFallbackTimer = null;
+            triggerPaneEnter();
+        }, 110);
+    }, { passive: true });
+
+    const titleEl = document.querySelector("head > title");
+    if (titleEl) {
+        const titleObs = new MutationObserver(() => {
+            triggerPaneEnter();
+        });
+        titleObs.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    }
+}
+
 function init() {
     installLocaleSyncHook();
     installHiddenForceGraphGate();
     installPostFormBridge();
+    installFluencyTransitions();
     registerAcdeActions();
     getCsrfToken(true);
     maintainStylesheets();
@@ -1976,7 +2173,7 @@ function init() {
             for (let j = 0; j < added.length; j++) {
                 const n = added[j];
                 if (!n || n.nodeType !== 1) continue;
-                if (n === cssRuntime.unifiedEl || n === cssRuntime.jitEl || n.id === "dopame-all-icons-link") continue;
+                if (n === cssRuntime.unifiedEl || n === cssRuntime.jitEl || n.id === "dopame-all-icons-link" || (n.dataset && n.dataset.dopameJit === "1")) continue;
                 if (n.tagName === "LINK" && (n.rel || "").toLowerCase() === "stylesheet") {
                     const href = n.getAttribute("href") || n.href || "";
                     if (href.includes("dopame-bridge.css")) continue;

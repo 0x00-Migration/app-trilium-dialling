@@ -1,11 +1,153 @@
-/* 隔离主面板布局重算 */
+/* 隔离主面板及高频子组件布局重算（不加 paint 以免裁切下拉菜单） */
 #dopame-modal-backdrop,
 #left-pane,
 #center-pane,
 #right-pane,
 #launcher-pane,
-.tree-wrapper {
+.tree-wrapper,
+.fancytree-container,
+.tn-note-card,
+.note-book-card,
+.toc,
+.right-pane-widget {
     contain: layout style;
+}
+
+#center-pane {
+    position: relative;
+}
+
+/* 顶部延迟加载进度细线：仅当笔记切换超过 100ms 时平滑显现，零闪烁 */
+#dopame-nav-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 9990;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--link-color, #0d6efd) 0%, #60a5fa 55%, var(--link-color, #0d6efd) 100%);
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    opacity: 0;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease-out;
+}
+
+#dopame-nav-bar.loading {
+    opacity: 0.92;
+    transform: scaleX(0.76);
+    transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1), opacity 120ms ease-out;
+}
+
+#dopame-nav-bar.finishing {
+    opacity: 0;
+    transform: scaleX(1);
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out 60ms;
+}
+
+/* 纯 GPU 合成衔接动画（仅 opacity / transform，零布局重排、零打字开销） */
+@keyframes dopameNoteEnter {
+    from {
+        opacity: 0.72;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes dopameCardIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes dopameModalIn {
+    from {
+        opacity: 0;
+        transform: scale(0.975) translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes dopameDropdownInnerIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes dopameFadeOnly {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* 切换笔记时的瞬时过渡动画（160ms 后自动移除类名，不残留合成层） */
+.dopame-pane-enter {
+    animation: dopameNoteEnter 135ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 笔记树 0ms 乐观选中反馈与轻触压感 */
+.fancytree-node.dopame-optimistic-active {
+    background: var(--active-item-background-color, rgba(0, 0, 0, 0.08)) !important;
+    border-radius: 6px;
+}
+
+.fancytree-node:active {
+    transform: scale(0.992);
+}
+
+/* 子笔记卡片流式加载入场 + 轻悬停反馈（纯一次性关键帧，无常驻 transition 监听） */
+.tn-note-card,
+.note-book-card {
+    animation: dopameCardIn 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tn-note-card:hover,
+.note-book-card:hover {
+    transform: translateY(-1px);
+}
+
+/* 原生按钮与侧边图标栏轻触反馈 */
+.launcher-button,
+.dopame-launcher-btn {
+    transition: transform 90ms ease-out, opacity 110ms ease-out;
+}
+
+.launcher-button:active,
+.dopame-launcher-btn:active {
+    transform: scale(0.93);
+}
+
+/* 原生弹窗 / 日历 / 下拉菜单衔接动画（Popper 外层仅做 opacity，绝不覆盖 translate3d 定位） */
+.modal.show .modal-content {
+    animation: dopameModalIn 145ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dropdown-menu.show,
+.calendar-dropdown-menu {
+    animation: dopameFadeOnly 110ms ease-out;
+}
+
+.calendar-dropdown-widget {
+    animation: dopameDropdownInnerIn 130ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 隐藏分屏不覆盖左侧树 */
@@ -110,6 +252,11 @@
 
 #dopame-modal-backdrop.open {
     display: flex;
+    animation: dopameFadeOnly 120ms ease-out;
+}
+
+#dopame-modal-backdrop.open .dopame-modal {
+    animation: dopameModalIn 145ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dopame-modal {
@@ -287,6 +434,11 @@
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
+    transition: transform 90ms ease-out, opacity 110ms ease-out;
+}
+
+.dopame-btn:active:not(:disabled) {
+    transform: scale(0.96);
 }
 
 .dopame-btn:hover {
@@ -355,10 +507,13 @@
     font-size: 12px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
     opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 140ms ease-out, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
     pointer-events: none;
     font-family: var(--main-font-family, "Inter", -apple-system, sans-serif);
 }
 
 #dopame-toast.show {
     opacity: 1;
+    transform: translateY(0);
 }
